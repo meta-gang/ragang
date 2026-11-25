@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ragang"
 version = "0.0.9b0"
 description = "Ground-truth-free RAG evaluation and diagnosis framework"
+readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "httpx>=0.28.1",
@@ -26,6 +27,9 @@ authors = [
     {name = "Kim-JaeJun", email = "jaeiko@g.skku.edu"},
 ]
 keywords = ["rag", "evaluation", "diagnosis", "llm", "graphrag"]
+
+[project.urls]
+Repository = "https://github.com/meta-gang/ragang"
 
 [project.scripts]
 ragang = 'ragang.cli_script.entry:main'
