@@ -189,7 +189,10 @@ def safe_failure(error: BaseException | None = None) -> dict:
             "message": "Metric did not produce a valid score.",
         }
 
-    message = _redact_message(str(error).replace("\n", " ")[:500])
+    try:
+        message = _redact_message(str(error).replace("\n", " ")[:500])
+    except Exception:
+        message = "The failure has no readable message."
     return {"type": type(error).__name__, "message": message}
 
 

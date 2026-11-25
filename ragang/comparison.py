@@ -76,15 +76,17 @@ def _evaluator_identity(performance: dict) -> str | None:
                       sort_keys=True, ensure_ascii=True, default=str)
 
 
-def _pipeline_latency(state: dict) -> float:
+def _pipeline_latency(state: dict) -> float | None:
     summary_latency = (state.get("execution_summary") or {}).get("total_latency_seconds")
-    if (type(summary_latency) in (int, float) and math.isfinite(summary_latency)
-            and summary_latency >= 0):
+    if valid_score_value(summary_latency) and summary_latency >= 0:
         return float(summary_latency)
     durations = [snapshot.get("x_time") for snapshots in (state.get("snapshots") or {}).values()
                  for snapshot in snapshots or []]
-    return sum(float(value) for value in durations
-               if type(value) in (int, float) and math.isfinite(value) and value >= 0)
+    try:
+        return math.fsum(float(value) for value in durations
+                         if valid_score_value(value) and value >= 0)
+    except OverflowError:
+        return None
 
 
 def summarize_run(states: dict[str, dict]) -> dict:
@@ -99,7 +101,8 @@ def summarize_run(states: dict[str, dict]) -> dict:
         metadata = state.get("run_metadata") or {}
         if metadata.get("config_fingerprint"):
             fingerprints.add(metadata["config_fingerprint"])
-        latencies.append(_pipeline_latency(state))
+        if (latency := _pipeline_latency(state)) is not None:
+            latencies.append(latency)
         execution = state.get("execution_summary") or {}
         if execution.get("terminated") is True:
             failed += 1
@@ -159,7 +162,7 @@ def summarize_run(states: dict[str, dict]) -> dict:
             "coverage_basis": "recorded_metric_attempts",
             "failure_types": dict(sorted(failure_types.items())),
         },
-        "latency_mean": fmean(latencies) if latencies else None,
+        "latency_mean": _score_mean(latencies) if latencies else None,
         "metrics": metrics,
     }
 
@@ -307,6 +310,11 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
         warnings.append("양쪽에서 유효하게 평가된 공통 표본만 비교했습니다. 판정 실패에 따른 표본 선택 편향을 확인하세요.")
     if any("evaluator_configuration_mismatch" in metric["comparison_notes"] for metric in metrics):
         warnings.append("평가자 또는 지표 버전이 다른 항목의 delta는 계산하지 않았습니다.")
+    latency_deltas = [
+        after - before for first, second in pairs
+        if (before := _pipeline_latency(first)) is not None
+        and (after := _pipeline_latency(second)) is not None
+    ]
     return {
         "configuration": {"match": config_match, "baseline_fingerprints": baseline_fingerprints,
                           "candidate_fingerprints": candidate_fingerprints},
@@ -316,8 +324,8 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
         "evaluator_health": {"baseline": baseline["evaluator_health"], "candidate": candidate["evaluator_health"]},
         "latency_seconds": {
             "baseline_mean": baseline["latency_mean"], "candidate_mean": candidate["latency_mean"],
-            "delta": fmean(_pipeline_latency(second) - _pipeline_latency(first) for first, second in pairs) if pairs else None,
-            "paired_queries": len(pairs), "scope": "pipeline_module_execution"},
+            "delta": _score_mean(latency_deltas) if latency_deltas else None,
+            "paired_queries": len(latency_deltas), "scope": "pipeline_module_execution"},
         "metrics": metrics, "warnings": warnings,
     }
 
@@ -344,7 +352,7 @@ def summarize_multi_runs(runs: list[dict[str, dict]] | tuple[dict[str, dict], ..
             combined_failures[f_type] += count
 
     trial_latency_means = [s["latency_mean"] for s in summaries if s["latency_mean"] is not None]
-    grand_latency_mean = fmean(trial_latency_means) if trial_latency_means else None
+    grand_latency_mean = _score_mean(trial_latency_means) if trial_latency_means else None
     latency_stddev = pstdev(trial_latency_means) if len(trial_latency_means) >= 2 else None
 
     all_metric_keys = sorted({key for s in summaries for key in s["metrics"]})

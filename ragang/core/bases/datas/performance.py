@@ -1,3 +1,5 @@
+from numbers import Real
+
 from ragang.core.decorators.serializable import serializable
 
 
@@ -7,7 +9,12 @@ class Performance:
                  evaluator: dict | None = None, failure: dict | None = None,
                  evidence: list[dict] | None = None, scope: dict | None = None,
                  direction: str | None = None, metric_version: str | None = None):
-        self.__score: float = score
+        self.__score: float | None = None
+        if _eval is True and isinstance(score, Real) and not isinstance(score, bool):
+            try:
+                self.__score = float(score)
+            except (OverflowError, TypeError, ValueError):
+                pass
         self.__unit: str = unit
         self.__metric: str = metric
         self.__did_eval: bool = _eval
@@ -19,7 +26,7 @@ class Performance:
         self.__metric_version: str | None = metric_version
 
     @property
-    def score(self) -> float:
+    def score(self) -> float | None:
         return self.__score
 
     @property

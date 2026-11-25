@@ -25,18 +25,19 @@ def _execution_path(trace: list[dict], target_execution_id: str) -> list[str]:
     visited: set[str] = set()
     ordered: list[dict] = []
 
-    def visit(execution_id: str) -> None:
-        if execution_id in visited:
-            return
-        visited.add(execution_id)
+    pending = [(target_execution_id, False)]
+    while pending:
+        execution_id, parents_visited = pending.pop()
         event = event_by_id.get(execution_id)
         if event is None:
-            return
-        for parent_id in event.get("parent_execution_ids") or []:
-            visit(parent_id)
-        ordered.append(event)
+            continue
+        if parents_visited:
+            ordered.append(event)
+        elif execution_id not in visited:
+            visited.add(execution_id)
+            pending.append((execution_id, True))
+            pending.extend((parent, False) for parent in reversed(event.get("parent_execution_ids") or []))
 
-    visit(target_execution_id)
     return [
         f"{event.get('module_id', 'unknown')}#{event.get('execution_index', '?')}"
         for event in ordered
@@ -57,10 +58,12 @@ def _answer_retrieval_frontier(payload: dict) -> tuple[list[list], bool]:
     if final is not None:
         by_id = {event.get("execution_id"): event for event in trace}
         frontier, visited = [], set()
-        def visit(event):
+        pending = [final]
+        while pending:
+            event = pending.pop()
             execution_id = event.get("execution_id")
             if execution_id in visited:
-                return
+                continue
             visited.add(execution_id)
             snapshots = (payload.get("snapshots") or {}).get(event.get("module_id")) or []
             index = event.get("execution_index", 0) - 1
@@ -68,11 +71,9 @@ def _answer_retrieval_frontier(payload: dict) -> tuple[list[list], bool]:
                 docs = (snapshots[index].get("data") or {}).get("ret_docs")
                 if isinstance(docs, list):
                     frontier.append(docs)
-                    return
-            for parent_id in event.get("parent_execution_ids") or []:
-                if parent_id in by_id:
-                    visit(by_id[parent_id])
-        visit(final)
+                    continue
+            pending.extend(by_id[parent] for parent in reversed(event.get("parent_execution_ids") or [])
+                           if parent in by_id)
         return frontier, True
     # Legacy payloads have no execution ancestry. Inspect only each module's
     # latest retrieval snapshot and explicitly lower inference confidence.
@@ -91,6 +92,8 @@ def diagnose_state(state: Any) -> dict:
     inferences = []
     evaluated = 0
     not_evaluated = 0
+    missing_evaluation_input = False
+    other_evaluation_failure = False
     empty_retrieval_modules = []
     execution_trace = payload.get("execution_trace") or []
     execution_summary = payload.get("execution_summary") or {}
@@ -166,6 +169,10 @@ def diagnose_state(state: Any) -> dict:
             if metadata_error:
                 failure_type = "invalid_performance_metadata"
                 failure_message = "지표 메타데이터가 선언된 형식과 일치하지 않습니다."
+            if failure_type in ("insufficient_input", "invalid_metric_input", "degenerate_samples"):
+                missing_evaluation_input = True
+            else:
+                other_evaluation_failure = True
             observations.append({
                 "code": "evaluator.not_evaluated",
                 "stage": stage,
@@ -185,7 +192,15 @@ def diagnose_state(state: Any) -> dict:
             "based_on": ["retrieval.latest_answer_ancestry_empty", "state.gen_present"],
             "next_action": "답변가능성/안전 거절 동작과 검색 설정을 확인하세요.",
         })
-    if not_evaluated:
+    if missing_evaluation_input:
+        inferences.append({
+            "code": "evaluator_input_risk",
+            "possible_cause": "일부 지표에 필요한 입력이 없거나 계산 조건을 충족하지 못했습니다.",
+            "confidence": "medium",
+            "based_on": ["evaluator.not_evaluated"],
+            "next_action": "등록한 입력 참조와 해당 실행의 검색 문서·응답 표본을 확인하세요.",
+        })
+    if other_evaluation_failure:
         inferences.append({
             "code": "evaluator_health_risk",
             "possible_cause": "평가자 또는 평가 입력/출력 파싱이 불안정할 수 있습니다.",

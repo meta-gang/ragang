@@ -1,6 +1,8 @@
 """Offline metric checks with known vectors, judge verdicts, and graph provenance."""
 
+import json
 import math
+from fractions import Fraction
 import unittest
 from unittest.mock import Mock, patch
 
@@ -110,6 +112,49 @@ class MetricAuditTests(unittest.TestCase):
         self.assertFalse(retrieval.EuclideanDistanceMetric([], embedding_adapter=self.embedding)
                          .evaluate("large", ["missing"]).failure)
         self.assertFalse(retrieval.RankingConsistencyKendallTau([]).evaluate(None, [1, 2]).did_eval)
+
+    def test_native_number_serialization_and_explicit_not_evaluated_score(self):
+        for score in (np.int64(2), np.float32(2), Fraction(2), np.longdouble(2)):
+            with self.subTest(score_type=type(score).__name__):
+                result = Performance(score=score)
+                self.assertEqual(json.loads(json.dumps(result.serialize(), allow_nan=False))
+                                 ["_Performance__score"], 2)
+        self.assertIsNone(Performance(score=object(), _eval=False).serialize()["_Performance__score"])
+        self.assertIsNone(Performance(score=np.bool_(True)).score)
+        self.assertIsNone(Performance(score=10**400).score)
+
+    def test_ksg_constant_marginal_is_not_an_estimate(self):
+        metric = generation.MutualInformation_KSG([], embedding_adapter=self.embedding)
+        result = metric.evaluate(["east", "east", "east"], "east", "west")
+        self.assertFalse(result.did_eval)
+        self.assertEqual(result.failure["type"], "degenerate_samples")
+        self.assertIsNone(result.score)
+
+    def test_legacy_judges_reject_partial_or_duplicate_claim_lists(self):
+        for text in ("1. claim\n3. another claim", "1. claim\n2. claim", "1. claim\nstray text"):
+            for cls in (generation_judge.A2RYNFaithfulnessMetric,
+                        generation_judge.A2RSimpleScoringFaithfulnessMetric,
+                        generation_judge.A2RTruthfulFaithfulnessMetric):
+                with self.subTest(metric=cls.__name__, text=text):
+                    judge = Mock()
+                    judge.request.return_value = {"text": text}
+                    result = cls([], llm_adapter=judge).evaluate(["document"], "answer")
+                    self.assertFalse(result.did_eval)
+                    judge.request.assert_called_once()
+
+    def test_randomized_pair_geometry_agrees_with_reference(self):
+        rng = np.random.default_rng(2026)
+        for count in (2, 3, 8, 64):
+            vectors = rng.standard_normal((count, 7))
+            vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+            docs = list(map(str, range(count)))
+            embedding = MappingEmbeddingAdapter(dict(zip(docs, vectors)))
+            similarities = (vectors @ vectors.T)[np.triu_indices(count, 1)]
+            self.check_scores([
+                (retrieval.DiversityMetric([], embedding_adapter=embedding), (None, docs), 1 - similarities.mean()),
+                (retrieval.PairwiseCosineSimilarityVariance([], embedding_adapter=embedding), (None, docs), similarities.var()),
+                (e2e.e2eCosineConsistencyMetric([], embedding_adapter=embedding), (None, docs), similarities.mean()),
+            ])
 
     def test_openai_embedding_batch_is_ordered_and_complete(self):
         adapter = OpenAIEmbeddingAdapter("test-value")

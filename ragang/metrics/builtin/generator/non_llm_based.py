@@ -185,6 +185,9 @@ class MutualInformation_KSG(BaseBuiltinMetric):
         xs = np.clip(chunk_vecs @ gen_vec, -1.0, 1.0)
         ys = np.clip(chunk_vecs @ query_vec, -1.0, 1.0)
 
+        if np.ptp(xs) == 0 or np.ptp(ys) == 0:
+            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False,
+                               failure={"type": "degenerate_samples", "message": "Both cosine marginals require variation."})
         mi = _ksg_mutual_information(xs, ys, k_eff)
         # mutual information is non-negative; the estimator can dip below zero on small samples
         return Performance(score=max(float(mi), 0.0), unit="nats", metric="MI_GC_KSG")

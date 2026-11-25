@@ -238,6 +238,39 @@ class ReportingTests(unittest.TestCase):
         self.assertIn("numeric_range_exceeded", metric["comparison_notes"])
         json.dumps(report, allow_nan=False)
 
+    def test_latency_overflow_does_not_break_history_comparison(self):
+        state = _state(score=1, did_eval=True, latency=1e308, fingerprint="same")
+        packet = state["snapshots"]["ret"][0]
+        state["snapshots"]["ret"] = [packet, {**packet, "x_time": 10**400}, packet]
+        states = {"one": state}
+        self.assertIsNone(summarize_run(states)["latency_mean"])
+        report = compare_runs(states, states)
+        self.assertEqual(report["latency_seconds"]["paired_queries"], 0)
+        self.assertIsNone(report["latency_seconds"]["delta"])
+        json.dumps(report, allow_nan=False)
+
+    def test_deep_retry_diagnosis_walks_to_original_retrieval(self):
+        trace = [
+            {"execution_id": str(i), "module_id": "ret" if i == 0 else "retry",
+             "execution_index": max(1, i), "parent_execution_ids": [str(i - 1)] if i else [],
+             "status": "completed" if i != 1501 else "failed",
+             "output_keys": ["gen"] if i == 1500 else []}
+            for i in range(1502)
+        ]
+        state = {
+            "gen": "answer", "execution_trace": trace,
+            "snapshots": {"ret": [{"data": {"ret_docs": []}, "performances": [
+                _performance("input", None, False, "insufficient_input"),
+            ]}]},
+        }
+        diagnosis = diagnose_state(state)
+        failure = next(event for event in diagnosis["observations"] if event["code"] == "graph.execution_failed")
+        self.assertEqual(len(failure["path"]), len(trace))
+        codes = {item["code"] for item in diagnosis["inferences"]}
+        self.assertIn("answer_without_retrieved_evidence", codes)
+        self.assertIn("evaluator_input_risk", codes)
+        self.assertNotIn("evaluator_health_risk", codes)
+
     def test_compare_cli_defaults_to_latest_two_runs(self):
         history = {
             "260101000000": {"q": _state(score=20, did_eval=True, latency=0.3, fingerprint="same")},
