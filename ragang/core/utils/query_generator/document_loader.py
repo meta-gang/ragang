@@ -1,4 +1,4 @@
-import fitz
+import pymupdf as fitz
 import os
 import logging
 from pathlib import Path

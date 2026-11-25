@@ -36,7 +36,7 @@
 
 """
 
-from ragang.metrics.builtin._validation import valid_text, valid_texts
+from ragang.metrics.builtin._validation import judge_text, valid_text, valid_texts
 
 from typing import List
 
@@ -86,7 +86,7 @@ class RandomDocumentInjectionEffect(BaseBuiltinMetric):
         """
         self.precision_calculator = precision_metric
         super().__init__(param_src, llm_adapter, embedding_adapter)
-        if self.precision_calculator.mode == 'embedding' and not self.embedding_adapter:
+        if self.precision_calculator.mode == 'embedding' and not self.precision_calculator.embedding_adapter:
             raise ValueError("'embedding' 모드에서는 embedding_adapter가 반드시 필요합니다.")
 
     def evaluate(self, query: str, retrieved_documents: List[str], ground_truth: List[str]) -> Performance:
@@ -110,15 +110,12 @@ class RandomDocumentInjectionEffect(BaseBuiltinMetric):
             return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False)
 
         prompt = "Based on the user's query below, write a short, plausible-looking document that uses similar keywords but does NOT contain the real answer. Respond only with the document text."
-        response_data = self.llm_adapter.request(prompt=prompt, query=query)
+        text = judge_text(self.llm_adapter, prompt, query)
 
-        adversarial_doc_text = ""
-        if "error" not in response_data and response_data.get("text"):
-            adversarial_doc_text = response_data["text"].strip()
-        else:
+        if text is None:
             return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False)
 
-        injected_docs = retrieved_documents + [adversarial_doc_text]
+        injected_docs = [*retrieved_documents, text.strip()]
         injected_precision = self.precision_calculator.evaluate(injected_docs, ground_truth)
         if not injected_precision.did_eval:
             return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False)

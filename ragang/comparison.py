@@ -4,11 +4,30 @@ from __future__ import annotations
 
 from collections import defaultdict
 import math
+from fractions import Fraction
 import json
-from statistics import fmean, pstdev
+from statistics import fmean, mean, pstdev
 from typing import Any
 
 from ragang.evaluator import performance_metadata_error, valid_score_value
+
+
+def _score_mean(scores):
+    try:
+        return fmean(scores)
+    except OverflowError:
+        # The exact mean of finite floats is representable even if their sum overflows.
+        return float(mean(scores))
+
+
+def _paired_delta(before, after):
+    differences = [b - a for a, b in zip(before, after)]
+    if all(map(math.isfinite, differences)):
+        return _score_mean(differences)
+    try:
+        return float(mean(Fraction(b) - Fraction(a) for a, b in zip(before, after)))
+    except OverflowError:
+        return None
 
 
 def _field(performance: dict, public: str, private: str, default=None):
@@ -117,9 +136,9 @@ def summarize_run(states: dict[str, dict]) -> dict:
         attempted = len(scores) + values["not_evaluated"]
         mixed = len(values["identities"]) > 1
         metrics[key] = {
-            "mean": fmean(scores) if scores and not mixed else None,
+            "mean": _score_mean(scores) if scores and not mixed else None,
             "aggregation_unit": "recorded_metric_execution",
-            "query_final_mean": fmean(query_scores) if query_scores and not mixed else None,
+            "query_final_mean": _score_mean(query_scores) if query_scores and not mixed else None,
             "query_final_evaluated": len(query_scores),
             "evaluated": len(scores), "not_evaluated": values["not_evaluated"],
             "coverage": len(scores) / attempted if attempted else None,
@@ -265,14 +284,18 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
             reasons.append("evaluator_configuration_mismatch")
         if legacy: reasons.append("legacy_evaluator_unverified")
         if count < len(pairs): reasons.append("incomplete_paired_evaluation")
+        delta = _paired_delta(paired_before, paired_after) if comparable else None
+        if comparable and delta is None:
+            reasons.append("numeric_range_exceeded")
+            comparable = False
         stage, module, metric, unit = key
         metrics.append({
             "stage": stage, "module": module, "metric": metric, "unit": unit,
             "baseline": before, "candidate": after,
-            "delta": round(fmean(b - a for a, b in zip(paired_before, paired_after)), 6) if comparable else None,
+            "delta": round(delta, 6) if delta is not None else None,
             "paired": {"evaluated": count,
-                       "baseline_mean": fmean(paired_before) if comparable else None,
-                       "candidate_mean": fmean(paired_after) if comparable else None,
+                       "baseline_mean": _score_mean(paired_before) if comparable else None,
+                       "candidate_mean": _score_mean(paired_after) if comparable else None,
                        "coverage": count / len(pairs) if pairs else None,
                        "aggregation_unit": "query_final_execution"},
             "comparable": comparable, "evaluator_verified": comparable and not legacy,
@@ -354,7 +377,7 @@ def summarize_multi_runs(runs: list[dict[str, dict]] | tuple[dict[str, dict], ..
             "metric": metric,
             "unit": unit,
             "trial_means": trial_means,
-            "mean": fmean(trial_means) if trial_means else None,
+            "mean": _score_mean(trial_means) if trial_means else None,
             "between_run_stddev": pstdev(trial_means) if len(trial_means) >= 2 else None,
             "min_trial_mean": min(trial_means) if trial_means else None,
             "max_trial_mean": max(trial_means) if trial_means else None,

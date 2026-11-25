@@ -5,7 +5,7 @@
 모든 metric은 `Performance(score, unit, metric, did_eval)`을 반환합니다. Score가 finite
 real이 아니거나 adapter/judge/parsing이 실패하면 `not evaluated`입니다. 유효한 0은
 `did_eval=true, score=0`으로 유지합니다. 빈 집합의 평균, sample이 부족한 분산/순위,
-표준 engine이 제공하지 않는 다중 generation 입력도 `not evaluated`입니다.
+flow가 명시적으로 제공하지 않은 다중 generation 입력도 `not evaluated`입니다.
 
 Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다. “↑/↓”는 같은 metric과
 동일 조건 안에서의 일반적 방향이며 서로 다른 metric을 합산하는 근거가 아닙니다.
@@ -33,9 +33,9 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 | Class | 목적·계산 | 입력 → 출력/방향 | 한계 | 미평가 조건 |
 | --- | --- | --- | --- | --- |
 | `AnswerContextSimilarity` | Answer와 각 chunk cosine의 절댓값 평균 | `ret_docs, gen` → `ACS`, ↑ | 절댓값이 반대 방향 embedding을 숨길 수 있고 grounding 증명 아님 | 문서 없음, embedding 실패 |
-| `AnswerCentricSimilarityVariance` | Answer-chunk cosine을 angle로 바꿔 `1 - Var(angle)` | `ret_docs, gen` → `ACSV`, ↑ 일관성 | Calibrated `[0,1]` 보장 없음; relevance와 분리 필요 | 문서 없음, embedding 실패 |
+| `AnswerCentricSimilarityVariance` | Answer-chunk cosine을 angle로 바꿔 `1 - Var(angle)` | `ret_docs, gen` → `ACSV`, ↑ 일관성 | Calibrated `[0,1]` 보장 없음; relevance와 분리 필요 | 문서 2개 미만, embedding 실패 |
 | `MutualInformation_KSG` | Chunk별 `(cos(answer,chunk), cos(query,chunk))` pair의 KSG MI; 음수 추정은 0 clamp | `ret_docs, generation, query` → `MI_GC_KSG`, ↑ dependency | Sample 수가 top-k라 작은 retrieval에서 고분산; MI가 correctness 아님 | Chunk 2개 미만, embedding 실패 |
-| `RetrievalDeviationfromAnswer` | Normalize한 chunk-answer 차이 vector의 dispersion `d`에 `1/(1+d)` | `ret_docs, gen` → `RDA`, ↑ 낮은 dispersion | Answer가 모든 chunk와 잘 맞는지보다 차이의 분산을 봄 | 문서 없음, embedding/zero-norm 문제로 invalid score |
+| `RetrievalDeviationfromAnswer` | Normalize한 chunk-answer 차이 vector의 dispersion `d`에 `1/(1+d)` | `ret_docs, gen` → `RDA`, ↑ 낮은 dispersion | 중심화에서 answer 벡터가 소거되어 문서 벡터의 분산과 동일 | 문서 없음, embedding/zero-norm 문제로 invalid score |
 | `RetrievaltopkMeanAnswerSimilarity` | Query similarity 최대 drop으로 top-k 선택, answer와 top-k/full centroid 차이에 sigmoid 보정 | `ret_docs, gen, query` → `RMAS`, heuristic | Dynamic split과 식이 calibration되지 않았고 corpus/model에 민감 | Chunk 2개 미만, embedding 실패 |
 
 ## LLM-judge faithfulness metrics
@@ -54,8 +54,8 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 | Class | 목적·계산 | 입력 → 출력/방향 | 한계 | 미평가 조건 |
 | --- | --- | --- | --- | --- |
 | `AnswerQuerySimilarity` | Query-answer embedding cosine | `query, gen` → `AQS`, 보통 ↑ | Relevance proxy이며 correctness/grounding 증명 아님 | Embedding 2개 미만/실패 |
-| `e2eCosineConsistencyMetric` | 여러 generation의 모든 pair cosine 평균 | `query(unused), gens[]` → unitless, ↑ consistency | 기본 `FlowEngine`은 answer 하나만 전달하므로 standard run에서는 지원되지 않음 | Generation 2개 미만, embedding/calculation 실패 |
-| `e2eCovarianceConsistencyMetric` | Query와 각 generation cosine의 population variance | `query, gens[]` → variance, ↓ consistency spread | 이름은 covariance지만 구현은 variance; 기본 engine 단일 answer 미지원 | Generation 2개 미만, embedding/calculation 실패 |
+| `e2eCosineConsistencyMetric` | 여러 generation의 모든 pair cosine 평균 | `query(unused), gens[]` → unitless, ↑ consistency | 여러 답변을 담은 module output을 명시적으로 연결해야 함 | Generation 2개 미만, embedding/calculation 실패 |
+| `e2eCovarianceConsistencyMetric` | Query와 각 generation cosine의 population variance | `query, gens[]` → variance, ↓ consistency spread | 이름은 covariance지만 구현은 variance; 여러 답변을 담은 module output을 명시적으로 연결해야 함 | Generation 2개 미만, embedding/calculation 실패 |
 | `E2ESYNRelevancyMetric` | LLM이 query intention과 answer relevance를 Y/N 판정 | `query, gen` → 1/0, ↑ | Prompt가 correctness를 의도적으로 제외; judge generosity/calibration 문제 | API 실패, Y/N 외 응답 |
 | `E2EScoringRelevancyMetric` | LLM 0/1/2 relevance rubric을 2로 나눔 | `query, gen` → `[0,1]`, ↑ | 3단계 ordinal judge; correctness를 평가하지 않음 | API 실패, 0/1/2 외 또는 parse 실패 |
 | `E2EQGenRelevancyMetric` | Answer에서 예상 질문들을 생성하고 원 query와 embedding cosine 평균 | `query, gen` → cosine 기반 점수, ↑ | Generated question 품질과 embedding model에 동시에 의존 | LLM/parse/embedding 실패, 생성 질문 없음 |
@@ -134,3 +134,19 @@ None이어야 합니다. 메타데이터에는 유한한 JSON 기본형만 허�
 없는 객체는 미평가로 격리합니다. 가져온 legacy 이력의 잘못된 형식도 유효 점수로 평균하지
 않으며 `invalid_performance_metadata`로 집계합니다. 이 검증은 사용자 제공 숫자의 의미나
 증거 내용의 사실성을 보증하지 않습니다.
+
+
+### 0.0.9b0에서 변경된 평가 동작
+
+- E2E metric의 `param_refs`를 선언 순서대로 최종 답변 경로에 바인딩합니다.
+  다중 응답 지표는 예를 들어 `["starter.query", "merge.gens"]`를 연결할 수 있습니다.
+  평가별로 참조한 실행 ID가 기록되며, 평가자가 입력 리스트를 수정해도 실행 스냅샷과
+  다른 평가자에는 영향을 주지 않습니다. 빈 `param_refs`는 기존 질문·최종 답변 전달을
+  유지합니다. `starter` 모듈이 없는 기존 E2E 설정의 `starter.query`는 원 질문을 가리킵니다.
+- 임베딩은 입력 순서와 행 개수, 차원, 유한성을 확인합니다. 코사인 기반 지표는 영벡터를
+  미평가로 처리합니다. 같은 지표에서 사용하는 텍스트는 함께 요청하고, 제공자 응답의
+  OpenAI 인덱스와 Gemini 배치 길이를 검사합니다.
+- 텍스트 판정의 알 수 없는 Groundedness/Faithfulness label은 미평가입니다. 규정된
+  부정 판정의 점수는 0입니다. ACSV 버전 2는 문서가 2개 이상일 때 분산을 계산합니다.
+- Kendall τ의 두 입력은 동일한 항목 순서에 맞춘 정수 rank 벡터입니다.
+  항목 ID를 순위별로 나열한 목록은 먼저 같은 항목 순서의 rank 벡터로 변환하세요.

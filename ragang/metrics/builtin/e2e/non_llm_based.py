@@ -1,12 +1,10 @@
 
-from ragang.metrics.builtin._validation import valid_text, valid_texts
+from ragang.metrics.builtin._validation import embedding_groups, pairwise_cosine_mean, valid_text, valid_texts
 import numpy as np
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
-from ragang.core.utils.tools import CosineSimilarity
-from sklearn.metrics.pairwise import cosine_similarity
 
 
 class BaseBuiltinMetric(BaseMetric):
@@ -40,12 +38,12 @@ class AnswerQuerySimilarity(BaseBuiltinMetric):
         if not (valid_text(query) and valid_text(gen)):
             return Performance(unit='-1 to 1', metric='AQS', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        embeddings = self.embedding_adapter.create_embeddings([query, gen])
+        (embeddings,) = embedding_groups(self.embedding_adapter, [query, gen], cosine=True)
         if len(embeddings) < 2:  # embedding api failed
             return Performance(unit="-1 to 1", metric="AQS", _eval=False)
         query_vec, ans_vec = embeddings[0], embeddings[1]
 
-        aqs_score = CosineSimilarity.compute(query_vec, ans_vec)
+        aqs_score = np.clip(query_vec @ ans_vec, -1.0, 1.0)
 
         return Performance(score=aqs_score, unit="-1 to 1", metric="AQS")
 
@@ -72,27 +70,11 @@ class e2eCosineConsistencyMetric(BaseBuiltinMetric):
         if not (valid_texts(gens, minimum=2)):
             return Performance(unit='-1 to 1', metric='E2E Consistency', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        # the engine passes a single generated answer (str); consistency needs several
-        if isinstance(gens, str):
-            gens = [gens]
-        if not gens or len(gens) < 2:
-            return Performance(unit="-1 to 1", metric="E2E Consistency", _eval=False)
-
         try:
-            gen_vectors = self.embedding_adapter.create_embeddings(gens)
-            if len(gen_vectors) < 2:  # embedding api failed
+            (gen_vectors,) = embedding_groups(self.embedding_adapter, gens, cosine=True)
+            if len(gen_vectors) < 2:
                 return Performance(unit="-1 to 1", metric="E2E Consistency", _eval=False)
-            similarity_matrix = cosine_similarity(gen_vectors)
-
-            num_gens = len(gens)
-            indices = np.triu_indices(num_gens, k=1)
-            total_cos = np.sum(similarity_matrix[indices])
-            num_pairs = len(indices[0])
-
-            if num_pairs == 0:
-                return Performance(score=1.0, unit="-1 to 1", metric="E2E Consistency")
-
-            score = total_cos / num_pairs
+            score = pairwise_cosine_mean(gen_vectors)
         except Exception as exc:
             return Performance(
                 unit="-1 to 1",
@@ -131,29 +113,11 @@ class e2eCovarianceConsistencyMetric(BaseBuiltinMetric):
         if not (valid_text(query) and valid_texts(gens, minimum=2)):
             return Performance(unit='variance', metric='E2E Query-Answer Consistency Variance', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        # the engine passes a single generated answer (str); variance needs several
-        if isinstance(gens, str):
-            gens = [gens]
-        if not gens or len(gens) < 2:
-            return Performance(unit="variance", metric="E2E Query-Answer Consistency Variance", _eval=False)
-
         try:
-            all_texts = [query] + gens
-            embeddings = self.embedding_adapter.create_embeddings(all_texts)
-            if len(embeddings) != len(all_texts):  # embedding api failed
+            query_vector, gen_vectors = embedding_groups(self.embedding_adapter, [query], gens, cosine=True)
+            if not len(query_vector):
                 return Performance(unit="variance", metric="E2E Query-Answer Consistency Variance", _eval=False)
-
-            query_vector = embeddings[0:1]
-            gen_vectors = embeddings[1:]
-
-            if gen_vectors.shape[0] == 0:
-                return Performance(
-                    unit="variance",
-                    metric="E2E Query-Answer Consistency Variance",
-                    _eval=False,
-                )
-
-            cos_sims = cosine_similarity(query_vector, gen_vectors)[0]
+            cos_sims = np.clip(gen_vectors @ query_vector[0], -1.0, 1.0)
             consistency_score = float(np.var(cos_sims))
         except Exception as exc:
             return Performance(

@@ -1,4 +1,6 @@
-"""Small, side-effect-free input checks shared by built-in text metrics."""
+"""Input and adapter output checks shared by built-in metrics."""
+
+import numpy as np
 
 
 def valid_text(value) -> bool:
@@ -8,3 +10,50 @@ def valid_text(value) -> bool:
 def valid_texts(value, minimum: int = 1) -> bool:
     return (isinstance(value, (list, tuple)) and len(value) >= minimum
             and all(valid_text(item) for item in value))
+
+
+def embedding_groups(adapter, *texts, cosine=False):
+    """Request one batch and split rows back into the caller's input groups."""
+    inputs = [text for group in texts for text in group]
+    empty = (np.empty((0, 0)),) * len(texts)
+    try:
+        raw = np.asarray(adapter.create_embeddings(inputs))
+        if raw.ndim != 2 or raw.shape[0] != len(inputs) or not raw.shape[1]:
+            return empty
+        if raw.dtype.kind not in "iuf":
+            return empty
+        rows = raw.astype(np.float64, copy=False)
+    except (TypeError, ValueError, OverflowError):
+        return empty
+    if not np.isfinite(rows).all():
+        return empty
+    if cosine:
+        # Rescale first so large and subnormal finite values normalize safely.
+        scales = np.max(np.abs(rows), axis=1, keepdims=True)
+        if np.any(scales == 0):
+            return empty
+        rows = rows / scales
+        rows /= np.linalg.norm(rows, axis=1, keepdims=True)
+    boundaries = np.cumsum([len(group) for group in texts[:-1]])
+    return tuple(np.split(rows, boundaries)) if len(texts) > 1 else (rows,)
+
+
+def pairwise_cosine_mean(unit_vectors):
+    """Mean distinct pair similarity without materializing the pair matrix."""
+    count = len(unit_vectors)
+    summed = unit_vectors.sum(axis=0)
+    total = summed @ summed - np.einsum("ij,ij->", unit_vectors, unit_vectors)
+    return float(np.clip(total / (count * (count - 1)), -1.0, 1.0))
+
+
+def judge_text(adapter, prompt, query):
+    """Return usable text from the legacy judge contract without logging its payload."""
+    if adapter is None:
+        return None
+    try:
+        response = adapter.request(prompt, query)
+    except Exception:
+        return None
+    if isinstance(response, dict) and "error" not in response and valid_text(response.get("text")):
+        return response["text"]
+    return None

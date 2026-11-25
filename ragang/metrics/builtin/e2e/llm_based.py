@@ -1,10 +1,9 @@
 
-from ragang.metrics.builtin._validation import valid_text, valid_texts
+from ragang.metrics.builtin._validation import embedding_groups, judge_text, valid_text, valid_texts
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
-from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 import logging
 
@@ -73,10 +72,10 @@ class E2ESYNRelevancyMetric(BaseBuiltinMetric):
         user_query = f"Question:\n{query}\n\nResponse:\n{gen}\nJudgement: "
 
         try:
-            response = self.llm_adapter.request(prompt, user_query)
-            if "error" in response or not response.get("text"):
+            text = judge_text(self.llm_adapter, prompt, user_query)
+            if text is None:
                 return Performance(unit="binary", metric="Yes/No Relevancy", _eval=False)
-            response_text = response["text"].strip().upper()
+            response_text = text.strip().upper()
             if response_text == "Y":
                 score = 1.0
             elif response_text == "N":
@@ -145,10 +144,10 @@ class E2EScoringRelevancyMetric(BaseBuiltinMetric):
         user_query = f"Question:\n{query}\n\nResponse:\n{gen}\nScore: "
 
         try:
-            response = self.llm_adapter.request(prompt, user_query)
-            if "error" in response or not response.get("text"):
+            text = judge_text(self.llm_adapter, prompt, user_query)
+            if text is None:
                 return Performance(unit="0 to 1", metric="Simple Score Relevancy", _eval=False)
-            raw_score = float(response["text"])
+            raw_score = float(text)
             if raw_score not in {0.0, 1.0, 2.0}:
                 return Performance(unit="0 to 1", metric="Simple Score Relevancy", _eval=False)
             score = raw_score / 2.0
@@ -202,33 +201,13 @@ class E2EQGenRelevancyMetric(BaseBuiltinMetric):
         )
         user_query = f"Response:\n{gen}\nExpected questions:"
 
-        try:
-            response_data = self.llm_adapter.request(prompt, user_query)
-            if "error" in response_data or not response_data.get("text"):
-                return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
-            responses = [line.strip() for line in response_data["text"].splitlines() if line.strip()]
-            if not responses:
-                logger.warning("LLM failed to generate any questions.")
-                return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
-        except (KeyError, AttributeError) as e:
-            logger.error(f"Failed to parse LLM response for question generation: {e}")
+        text = judge_text(self.llm_adapter, prompt, user_query)
+        if text is None:
             return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
+        responses = [line.strip() for line in text.splitlines() if line.strip()]
 
-        all_texts = [query] + responses
-
-        try:
-            embeddings = self.embedding_adapter.create_embeddings(all_texts)
-            query_embedding = embeddings[0:1]
-            generated_embeddings = embeddings[1:]
-
-            if len(embeddings) != len(all_texts) or generated_embeddings.shape[0] == 0:
-                return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
-
-        except Exception as e:
-            logger.error(f"An error occurred during embedding creation: {e}")
+        (embeddings,) = embedding_groups(self.embedding_adapter, [query, *responses], cosine=True)
+        if not len(embeddings):
             return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
-
-        similarity_scores = cosine_similarity(query_embedding, generated_embeddings)
-        final_score = np.mean(similarity_scores) if similarity_scores.size > 0 else 0.0
-
-        return Performance(score=float(final_score), unit="-1 to 1", metric="Q-Gen Relevancy")
+        similarities = np.clip(embeddings[1:] @ embeddings[0], -1.0, 1.0)
+        return Performance(score=float(similarities.mean()), unit="-1 to 1", metric="Q-Gen Relevancy")

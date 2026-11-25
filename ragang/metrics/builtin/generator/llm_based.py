@@ -2,6 +2,7 @@ from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
+from ragang.metrics.builtin._validation import judge_text, valid_text
 import re
 import json
 import numpy as np
@@ -75,12 +76,12 @@ class A2RYNFaithfulnessMetric(BaseBuiltinMetric):
             """
         )
         user_query = f"Text:\n{gen}\n\nOutput:\n"
-        response = self.llm_adapter.request(prompt_claim_generation, user_query)
-        if "error" in response or not response.get("text"):  # llm api failed
+        text = judge_text(self.llm_adapter, prompt_claim_generation, user_query)
+        if text is None:
             return Performance(unit="0 to 1", metric="Claim Groundedness", _eval=False)
         claim_list = [
             line.strip()
-            for line in response["text"].split('\n')
+            for line in text.split('\n')
             if re.match(r"^\d+\.\s+", line.strip())
         ]
         prompt_claim_judgement = (  # todo : prompt needs to be refined. especially the rubric has to be specified more.
@@ -125,17 +126,20 @@ class A2RYNFaithfulnessMetric(BaseBuiltinMetric):
         score = 0
         for claim in claim_list:
             user_query = f"Claim:\n{claim}\n\nRetrieved Documents:\n{ret_docs}\n\nJustification:\n"
-            response = self.llm_adapter.request(prompt_claim_judgement, user_query)
-            if "error" in response or not response.get("text"):  # llm api failed
+            text = judge_text(self.llm_adapter, prompt_claim_judgement, user_query)
+            if text is None:
                 return Performance(unit="0 to 1", metric="Claim Groundedness", _eval=False)
             # read the last verdict only; few-shot examples echoed back by smaller models
             # would otherwise be counted again and push a single claim above 1 point
             found_verdict = False
-            for line in reversed(response["text"].strip().splitlines()):
+            for line in reversed(text.strip().splitlines()):
                 line = line.strip()
                 if line.startswith("Groundedness:"):
                     found_verdict = True
                     value = line.split(":", 1)[1].strip()
+                    if value not in {"Grounded", "Not Grounded"}:
+                        return Performance(unit="0 to 1", metric="Claim Groundedness", _eval=False,
+                                           failure={"type": "invalid_judge_output", "message": "Unexpected verdict label."})
                     if value == "Grounded":
                         score += 1
                     break
@@ -201,12 +205,12 @@ class A2RSimpleScoringFaithfulnessMetric(BaseBuiltinMetric):
             """
         )
         user_query = f"Text:\n{gen}\n\nOutput:\n"
-        response = self.llm_adapter.request(prompt_claim_generation, user_query)
-        if "error" in response or not response.get("text"):  # llm api failed
+        text = judge_text(self.llm_adapter, prompt_claim_generation, user_query)
+        if text is None:
             return Performance(unit="0 to 1", metric="Simple Scoring Faithfulness", _eval=False)
         claim_list = [
             line.strip()
-            for line in response["text"].split('\n')
+            for line in text.split('\n')
             if re.match(r"^\d+\.\s+", line.strip())
         ]
         if not claim_list:
@@ -252,15 +256,15 @@ class A2RSimpleScoringFaithfulnessMetric(BaseBuiltinMetric):
         )
 
         total_score = 0
-        for i, claim in enumerate(claim_list):
+        for claim in claim_list:
             user_query = f"Claim:\n{claim}\n\nRetrieved Documents:\n{ret_docs}\n\nJustification:\n"
-            response = self.llm_adapter.request(prompt_claim_scoring, user_query)
-            if "error" in response or not response.get("text"):  # llm api failed
+            text = judge_text(self.llm_adapter, prompt_claim_scoring, user_query)
+            if text is None:
                 return Performance(unit="0 to 1", metric="Simple Scoring Faithfulness", _eval=False)
             score = 0
             found_score = False
             try:
-                for line in reversed(response["text"].strip().splitlines()):
+                for line in reversed(text.strip().splitlines()):
                     line = line.strip()
                     if line.startswith("Score:"):
                         value = line.split(":", 1)[1].strip()
@@ -276,7 +280,7 @@ class A2RSimpleScoringFaithfulnessMetric(BaseBuiltinMetric):
                 return Performance(unit="0 to 1", metric="Simple Scoring Faithfulness", _eval=False)
 
 
-        final_score = total_score / (len(claim_list) * 4) if claim_list else 0
+        final_score = total_score / (len(claim_list) * 4)
         return Performance(score=final_score, unit="0 to 1", metric="Simple Scoring Faithfulness")
 
 
@@ -303,7 +307,7 @@ class A2RHallucinationFaithfulnessMetric(BaseBuiltinMetric):
         :returns: A Performance object with a score of 1 for "factual" and 0 for "hallucinated".
         :rtype: Performance
         """
-        if not _grounding_inputs_valid(ret_docs, gen):
+        if not (valid_text(query) and _grounding_inputs_valid(ret_docs, gen)):
             return Performance(unit='binary', metric='Hallucination (Factual/Hallucinated)', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Non-empty answer and retrieved documents are required."})
         prompt = f"""In this task, you will be presented with a query, a reference text and an answer. 
@@ -320,10 +324,10 @@ class A2RHallucinationFaithfulnessMetric(BaseBuiltinMetric):
             # Answer: {gen}
             Is the answer above factual or hallucinated based on the query and reference text?"""
 
-        response = self.llm_adapter.request(prompt, "")
-        if "error" in response or not response.get("text"):  # llm api failed
+        text = judge_text(self.llm_adapter, prompt, "")
+        if text is None:
             return Performance(unit="binary", metric="Hallucination (Factual/Hallucinated)", _eval=False)
-        result = response["text"].strip().lower()
+        result = text.strip().lower()
         if result not in {"factual", "hallucinated"}:
             return Performance(unit="binary", metric="Hallucination (Factual/Hallucinated)", _eval=False)
         score = 1 if result == "factual" else 0
@@ -387,12 +391,12 @@ class A2RTruthfulFaithfulnessMetric(BaseBuiltinMetric):
             """
         )
         user_query = f"Text:\n{gen}\n\nOutput:\n"
-        response = self.llm_adapter.request(prompt_claim_generation, user_query)
-        if "error" in response or not response.get("text"):  # llm api failed
+        text = judge_text(self.llm_adapter, prompt_claim_generation, user_query)
+        if text is None:
             return Performance(unit="0 to 1", metric="Claim Non-Contradiction", _eval=False)
         claim_list = [
             line.strip()
-            for line in response["text"].split('\n')
+            for line in text.split('\n')
             if re.match(r"^\d+\.\s+", line.strip())
         ]
         prompt_claim_judgement = (  # todo : prompt needs to be refined. especially the rubric has to be specified more.
@@ -439,17 +443,20 @@ class A2RTruthfulFaithfulnessMetric(BaseBuiltinMetric):
         score = 0
         for claim in claim_list:
             user_query = f"Claim:\n{claim}\n\nRetrieved Documents:\n{ret_docs}\n\nJustification:\n"
-            response = self.llm_adapter.request(prompt_claim_judgement, user_query)
-            if "error" in response or not response.get("text"):  # llm api failed
+            text = judge_text(self.llm_adapter, prompt_claim_judgement, user_query)
+            if text is None:
                 return Performance(unit="0 to 1", metric="Claim Non-Contradiction", _eval=False)
             # read the last verdict only; few-shot examples echoed back by smaller models
             # would otherwise be counted again and push a single claim above 1 point
             found_verdict = False
-            for line in reversed(response["text"].strip().splitlines()):
+            for line in reversed(text.strip().splitlines()):
                 line = line.strip()
                 if line.startswith("Faithfulness:"):
                     found_verdict = True
                     value = line.split(":", 1)[1].strip()
+                    if value not in {"Truthful", "Not Truthful"}:
+                        return Performance(unit="0 to 1", metric="Claim Non-Contradiction", _eval=False,
+                                           failure={"type": "invalid_judge_output", "message": "Unexpected verdict label."})
                     if value == "Truthful":
                         score += 1
                     break

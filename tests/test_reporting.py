@@ -223,6 +223,21 @@ class ReportingTests(unittest.TestCase):
         self.assertFalse(report["configuration"]["match"])
         self.assertTrue(report["warnings"])
 
+    def test_finite_score_aggregation_and_unrepresentable_delta(self):
+        def states(score):
+            return {
+                str(i): _state(score=score, did_eval=True, latency=0.1, fingerprint="same")
+                for i in range(2)
+            }
+
+        summary = summarize_run(states(1e308))
+        self.assertEqual(next(iter(summary["metrics"].values()))["mean"], 1e308)
+        report = compare_runs(states(-1e308), states(1e308))
+        metric = next(item for item in report["metrics"] if item["metric"] == "Context quality")
+        self.assertIsNone(metric["delta"])
+        self.assertIn("numeric_range_exceeded", metric["comparison_notes"])
+        json.dumps(report, allow_nan=False)
+
     def test_compare_cli_defaults_to_latest_two_runs(self):
         history = {
             "260101000000": {"q": _state(score=20, did_eval=True, latency=0.3, fingerprint="same")},

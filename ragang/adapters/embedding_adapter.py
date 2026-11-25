@@ -3,6 +3,22 @@ import numpy as np
 import requests
 
 
+def _validate_batch_size(batch_size):
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("batch_size must be a positive integer")
+
+
+def _embedding_array(rows, count):
+    try:
+        result = np.asarray(rows)
+        if (result.ndim == 2 and result.shape[0] == count and result.shape[1]
+                and result.dtype.kind in "iuf" and np.isfinite(result).all()):
+            return result
+    except (TypeError, ValueError, OverflowError):
+        pass
+    return np.array([])
+
+
 class BaseEmbeddingAdapter(ABC):
     """Abstract base class for text embedding model adapters."""
 
@@ -35,6 +51,7 @@ class LocalEmbeddingAdapter(BaseEmbeddingAdapter):
         super().__init__(url, model_name)
 
     def create_embeddings(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+        _validate_batch_size(batch_size)
         all_embeddings = []
         for i in range(0, len(texts), batch_size):
             batch_texts = texts[i:i + batch_size]
@@ -48,10 +65,10 @@ class LocalEmbeddingAdapter(BaseEmbeddingAdapter):
                     response.raise_for_status()
                     result = response.json()
                     all_embeddings.append(result["embedding"])
-                except requests.exceptions.RequestException:
+                except (requests.exceptions.RequestException, KeyError, TypeError, ValueError):
                     return np.array([])
 
-        return np.array(all_embeddings)
+        return _embedding_array(all_embeddings, len(texts))
 
 
 class OpenAIEmbeddingAdapter(BaseEmbeddingAdapter):
@@ -69,6 +86,7 @@ class OpenAIEmbeddingAdapter(BaseEmbeddingAdapter):
         }
 
     def create_embeddings(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+        _validate_batch_size(batch_size)
         all_embeddings = []
         for i in range(0, len(texts), batch_size):
             batch_texts = texts[i:i + batch_size]
@@ -85,10 +103,16 @@ class OpenAIEmbeddingAdapter(BaseEmbeddingAdapter):
                 )
                 response.raise_for_status()
                 embeddings = response.json()["data"]
-                all_embeddings.extend([embedding["embedding"] for embedding in embeddings])
-            except requests.exceptions.RequestException:
+                indices = [embedding["index"] for embedding in embeddings]
+                if (any(type(index) is not int for index in indices)
+                        or sorted(indices) != list(range(len(batch_texts)))):
+                    return np.array([])
+                all_embeddings.extend(item["embedding"] for item in sorted(
+                    embeddings, key=lambda item: item["index"]
+                ))
+            except (requests.exceptions.RequestException, KeyError, TypeError, ValueError):
                 return np.array([])
-        return np.array(all_embeddings)
+        return _embedding_array(all_embeddings, len(texts))
 
 
 class GeminiEmbeddingAdapter(BaseEmbeddingAdapter):
@@ -105,6 +129,7 @@ class GeminiEmbeddingAdapter(BaseEmbeddingAdapter):
         }
 
     def create_embeddings(self, texts: list[str], batch_size: int = 100) -> np.ndarray:
+        _validate_batch_size(batch_size)
         if batch_size > 100:
             print("Warning: Gemini API has a limit of 100 documents per request. Batch size will be capped at 100.")
             batch_size = 100
@@ -131,7 +156,9 @@ class GeminiEmbeddingAdapter(BaseEmbeddingAdapter):
                 )
                 response.raise_for_status()
                 embeddings = response.json()["embeddings"]
-                all_embeddings.extend([embedding["values"] for embedding in embeddings])
-            except requests.exceptions.RequestException:
+                if len(embeddings) != len(batch_texts):
+                    return np.array([])
+                all_embeddings.extend(embedding["values"] for embedding in embeddings)
+            except (requests.exceptions.RequestException, KeyError, TypeError, ValueError):
                 return np.array([])
-        return np.array(all_embeddings)
+        return _embedding_array(all_embeddings, len(texts))

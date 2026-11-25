@@ -116,20 +116,31 @@ class FlowEngine:
 
     def __eval(self, c_mid: str, state: State, output: dict[str, Any],
                metrics: list[BaseMetric] | None, parent_execution_ids: list[str] | None = None,
-               execution_id: str | None = None) -> list[Performance]:
+               execution_id: str | None = None, *,
+               e2e: bool = False, implicit_e2e_query: bool = False) -> list[Performance]:
         if metrics is None:
             return []
 
         results: list[Performance] = []
         for metric in metrics:
             bindings: dict[str, str] = {}
+            legacy_e2e = e2e and not metric.param_refs
+            binding_version = None if legacy_e2e else "ancestry-first-v1"
             try:
-                args = [self.__resolve_param(
-                    c_mid, state, output, ref, parent_execution_ids, bindings, execution_id
-                ) for ref in metric.param_refs]
-                performance: Performance = metric.evaluate(*args)
+                if legacy_e2e:
+                    args = [state.query, state.gen]
+                else:
+                    args = []
+                    for ref in metric.param_refs:
+                        if implicit_e2e_query and ref == "starter.query":
+                            args.append(state.query)
+                        else:
+                            args.append(self.__resolve_param(
+                                c_mid, state, output, ref, parent_execution_ids, bindings, execution_id
+                            ))
                 performance = attach_evaluator_context(
-                    performance, metric, parameter_binding_version="ancestry-first-v1"
+                    metric.evaluate(*copy.deepcopy(args)), metric,
+                    parameter_binding_version=binding_version,
                 )
             except Exception as exc:
                 warnings.warn(
@@ -141,9 +152,10 @@ class FlowEngine:
                     Performance(metric=metric.__class__.__name__, _eval=False),
                     metric,
                     exc,
-                    parameter_binding_version="ancestry-first-v1",
+                    parameter_binding_version=binding_version,
                 )
-            performance.scope["input_execution_ids"] = bindings
+            if not legacy_e2e:
+                performance.scope["input_execution_ids"] = bindings
             results.append(performance)
         return results
 
@@ -293,26 +305,14 @@ class FlowEngine:
                 run_id=state.run_metadata.get("run_id"), status=status,
             )
 
-    def __eval_e2e(self, cont: BaseContainer, query: str, gen: str) -> list[Performance]:
+    def __eval_e2e(self, cont: BaseContainer, state: State, answer: Packet) -> list[Performance]:
         # Acquiring this lock inside the worker never blocks the event loop.
         with cont._e2e_eval_lock:
-            return self.__eval_e2e_unlocked(cont.metrics, query, gen)
-
-    def __eval_e2e_unlocked(self, metrics: list[BaseMetric], query: str, gen: str) -> list[Performance]:
-        performances = []
-        for metric in metrics:
-            try:
-                performances.append(attach_evaluator_context(metric.evaluate(query, gen), metric))
-            except Exception as exc:
-                failure = safe_failure(exc)
-                warnings.warn(
-                    f"Metric '{metric.__class__.__name__}' was not evaluated: "
-                    f"{failure['type']}: {failure['message']}", RuntimeWarning,
-                )
-                performances.append(attach_evaluator_context(
-                    Performance(metric=metric.__class__.__name__, _eval=False), metric, exc,
-                ))
-        return performances
+            return self.__eval(
+                answer.src, state, answer.data, cont.metrics,
+                [answer.execution_id], answer.execution_id,
+                e2e=True, implicit_e2e_query="starter" not in cont.modules,
+            )
 
     @staticmethod
     def __refresh_evaluation_summary(cont: BaseContainer, state: State) -> None:
@@ -419,7 +419,7 @@ class FlowEngine:
             if cont.metrics:
                 evaluation_started = time.perf_counter()
                 try:
-                    state.performances = await asyncio.to_thread(self.__eval_e2e, cont, query, state.gen)
+                    state.performances = await asyncio.to_thread(self.__eval_e2e, cont, state, out)
                 finally:
                     state.evaluator_latency_seconds += time.perf_counter() - evaluation_started
             termination_reason = "answer"

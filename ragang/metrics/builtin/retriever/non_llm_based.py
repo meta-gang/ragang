@@ -36,19 +36,40 @@
 
 """
 
-from ragang.metrics.builtin._validation import valid_text, valid_texts
+from ragang.metrics.builtin._validation import embedding_groups, pairwise_cosine_mean, valid_text, valid_texts
 import numpy as np
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
-from ragang.core.utils.tools import CosineSimilarity
 
 from typing import List
 from scipy.stats import kendalltau
-from sklearn.metrics.pairwise import cosine_similarity
 
 # --- 공통 기반 클래스 및 어댑터 import ---
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 from ragang.adapters.llm_adapter import BaseLLMAdapter
+
+
+def _mean_embedding_distance(query, docs, metric, *, manhattan=False):
+    with np.errstate(over="ignore"):
+        differences = docs - query
+    scale = np.max(np.abs(differences))
+    if scale == 0:
+        return Performance(score=0.0, unit='distance', metric=metric)
+    if np.isfinite(scale):
+        differences /= scale
+    else:
+        scale = max(np.max(np.abs(query)), np.max(np.abs(docs)))
+        differences = (docs / scale) - (query / scale)
+    if manhattan:
+        distances = np.abs(differences).sum(axis=1)
+    else:
+        distances = np.hypot.reduce(differences, axis=1)
+    with np.errstate(over="ignore"):
+        score = distances.mean() * scale
+    if not np.isfinite(score):
+        return Performance(unit='distance', metric=metric, _eval=False,
+                           failure={"type": "nonfinite_distance", "message": "Mean distance exceeds the numeric range."})
+    return Performance(score=float(score), unit='distance', metric=metric)
 
 
 class BaseBuiltinMetric(BaseMetric):
@@ -163,13 +184,14 @@ class CosineSimilarityMetric(BaseBuiltinMetric):
         if not ret_docs:
             return Performance(unit='-1 to 1', metric='Cosine Similarity Metric', _eval=False)
 
-        query_vecs = self.embedding_adapter.create_embeddings([query])
-        doc_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        query_vecs, doc_vecs = embedding_groups(
+            self.embedding_adapter, [query], ret_docs, cosine=True
+        )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
             return Performance(unit='-1 to 1', metric='Cosine Similarity Metric', _eval=False)
         query_vec = query_vecs[0]
 
-        similarity_scores = cosine_similarity([query_vec], doc_vecs)[0]
+        similarity_scores = np.clip(doc_vecs @ query_vec, -1.0, 1.0)
 
         avg_score = np.mean(similarity_scores) if similarity_scores.size else 0.0
 
@@ -202,15 +224,12 @@ class EuclideanDistanceMetric(BaseBuiltinMetric):
         if not ret_docs:
             return Performance(unit='distance', metric='Euclidean Distance Metric', _eval=False)
 
-        query_vecs = self.embedding_adapter.create_embeddings([query])
-        doc_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        query_vecs, doc_vecs = embedding_groups(
+            self.embedding_adapter, [query], ret_docs
+        )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
             return Performance(unit='distance', metric='Euclidean Distance Metric', _eval=False)
-        query_vec = query_vecs[0]
-
-        distances = [np.linalg.norm(query_vec - doc_vec) for doc_vec in doc_vecs]
-        avg_distance = np.mean(distances) if distances else 0.0
-        return Performance(score=avg_distance, unit='distance', metric='Euclidean Distance Metric')
+        return _mean_embedding_distance(query_vecs[0], doc_vecs, 'Euclidean Distance Metric')
 
 
 class ManhattanDistanceMetric(BaseBuiltinMetric):
@@ -239,15 +258,12 @@ class ManhattanDistanceMetric(BaseBuiltinMetric):
         if not ret_docs:
             return Performance(unit='distance', metric='Manhattan Distance Metric', _eval=False)
 
-        query_vecs = self.embedding_adapter.create_embeddings([query])
-        doc_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        query_vecs, doc_vecs = embedding_groups(
+            self.embedding_adapter, [query], ret_docs
+        )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
             return Performance(unit='distance', metric='Manhattan Distance Metric', _eval=False)
-        query_vec = query_vecs[0]
-
-        distances = [np.sum(np.abs(query_vec - doc_vec)) for doc_vec in doc_vecs]
-        avg_distance = np.mean(distances) if distances else 0.0
-        return Performance(score=avg_distance, unit='distance', metric='Manhattan Distance Metric')
+        return _mean_embedding_distance(query_vecs[0], doc_vecs, 'Manhattan Distance Metric', manhattan=True)
 
 
 class NegativeRejectionRateMetric(BaseBuiltinMetric):
@@ -275,13 +291,14 @@ class NegativeRejectionRateMetric(BaseBuiltinMetric):
         if not ret_docs:
             return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False)
 
-        query_vecs = self.embedding_adapter.create_embeddings([query])
-        doc_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        query_vecs, doc_vecs = embedding_groups(
+            self.embedding_adapter, [query], ret_docs, cosine=True
+        )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
             return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False)
         query_vec = query_vecs[0]
 
-        similarities = cosine_similarity([query_vec], doc_vecs)[0]
+        similarities = np.clip(doc_vecs @ query_vec, -1.0, 1.0)
         irrelevant_count = np.sum(similarities <= 0)
         rejection_rate = (irrelevant_count / len(doc_vecs)) * 100
         return Performance(score=rejection_rate, unit='%', metric='Negative Rejection Rate Metric')
@@ -323,6 +340,9 @@ class PrecisionMetric(BaseBuiltinMetric):
             raise ValueError("'embedding' 모드에서는 embedding_adapter가 반드시 필요합니다.")
 
         self.mode = mode
+        if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
+                or not -1 <= threshold <= 1):
+            raise ValueError("threshold must be a finite number between -1 and 1.")
         self.threshold = threshold
 
     def _jaccard_similarity(self, a: str, b: str) -> float:
@@ -360,14 +380,15 @@ class PrecisionMetric(BaseBuiltinMetric):
                     relevant_count += 1
 
         elif self.mode == 'embedding':
-            retrieved_embs = self.embedding_adapter.create_embeddings(retrieved)
-            ground_truth_embs = self.embedding_adapter.create_embeddings(ground_truth)
+            retrieved_embs, ground_truth_embs = embedding_groups(
+                self.embedding_adapter, retrieved, ground_truth, cosine=True
+            )
 
             if retrieved_embs.size == 0 or ground_truth_embs.size == 0:
                 return Performance(unit='0 to 1', metric='Precision', _eval=False)
 
             for ret_emb in retrieved_embs:
-                sims = cosine_similarity([ret_emb], ground_truth_embs)[0]
+                sims = np.clip(ground_truth_embs @ ret_emb, -1.0, 1.0)
                 if np.max(sims) >= self.threshold:
                     relevant_count += 1
 
@@ -393,7 +414,13 @@ class RankingConsistencyKendallTau(BaseBuiltinMetric):
         :return: 계산된 켄달 타우 점수를 담은 Performance 객체
         :rtype: Performance
         """
-        if len(ranking1) < 2 or len(ranking2) < 2 or len(ranking1) != len(ranking2):
+        if not all(
+            isinstance(ranking, (list, tuple, np.ndarray))
+            and (not isinstance(ranking, np.ndarray) or ranking.ndim == 1)
+            and len(ranking) >= 2
+            and all(isinstance(rank, (int, np.integer)) and not isinstance(rank, bool) for rank in ranking)
+            for ranking in (ranking1, ranking2)
+        ) or len(ranking1) != len(ranking2):
             return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False)
         tau, _ = kendalltau(ranking1, ranking2)
         if not np.isfinite(tau):
@@ -423,14 +450,12 @@ class DiversityMetric(BaseBuiltinMetric):
         if not ret_docs or len(ret_docs) < 2:
             return Performance(unit='0 to 2', metric='Diversity', _eval=False)
 
-        doc_embeddings = self.embedding_adapter.create_embeddings(ret_docs)
+        (doc_embeddings,) = embedding_groups(self.embedding_adapter, ret_docs, cosine=True)
 
         if len(doc_embeddings) < 2:
             return Performance(unit='0 to 2', metric='Diversity', _eval=False)
 
-        similarity_matrix = cosine_similarity(doc_embeddings)
-        indices = np.triu_indices(len(doc_embeddings), k=1)
-        mean_similarity = np.mean(similarity_matrix[indices]) if indices[0].size > 0 else 0.0
+        mean_similarity = pairwise_cosine_mean(doc_embeddings)
         diversity_score = 1 - mean_similarity
         return Performance(score=diversity_score, unit='0 to 2', metric='Diversity')
 
@@ -459,16 +484,13 @@ class GeneralizedEmbeddingCoverageError(BaseBuiltinMetric):
         if not ret_docs:
             return Performance(unit='distance', metric='GECE', _eval=False)
 
-        query_embeddings = self.embedding_adapter.create_embeddings([query])
-        doc_embeddings = self.embedding_adapter.create_embeddings(ret_docs)
+        query_embeddings, doc_embeddings = embedding_groups(
+            self.embedding_adapter, [query], ret_docs
+        )
 
         if query_embeddings.size == 0 or doc_embeddings.size == 0:  # guard before indexing
             return Performance(unit='distance', metric='GECE', _eval=False)
-        query_embedding = query_embeddings[0]
-
-        distances = [np.linalg.norm(query_embedding - doc_emb) for doc_emb in doc_embeddings]
-        coverage_error = np.mean(distances) if distances else 0.0
-        return Performance(score=coverage_error, unit='distance', metric='GECE')
+        return _mean_embedding_distance(query_embeddings[0], doc_embeddings, 'GECE')
 
 
 class EmbeddingCosineSimilarityEvaluation(BaseBuiltinMetric):
@@ -495,14 +517,15 @@ class EmbeddingCosineSimilarityEvaluation(BaseBuiltinMetric):
         if not ret_docs:
             return Performance(unit='-1 to 1', metric='Embedding Cosine Similarity', _eval=False)
 
-        query_embeddings = self.embedding_adapter.create_embeddings([query])
-        doc_embeddings = self.embedding_adapter.create_embeddings(ret_docs)
+        query_embeddings, doc_embeddings = embedding_groups(
+            self.embedding_adapter, [query], ret_docs, cosine=True
+        )
 
         if query_embeddings.size == 0 or doc_embeddings.size == 0:  # guard before indexing
             return Performance(unit='-1 to 1', metric='Embedding Cosine Similarity', _eval=False)
         query_embedding = query_embeddings[0]
 
-        sims = cosine_similarity([query_embedding], doc_embeddings)[0]
+        sims = np.clip(doc_embeddings @ query_embedding, -1.0, 1.0)
         local_score = np.max(sims)
         global_score = np.mean(sims)
         final_score = (local_score + global_score) / 2
@@ -531,14 +554,15 @@ class PairwiseCosineSimilarityVariance(BaseBuiltinMetric):
         if not (valid_texts(ret_docs)):
             return Performance(unit='variance', metric='PCSV', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        embeddings = self.embedding_adapter.create_embeddings(ret_docs)
-        if len(embeddings) < 2:  # embedding api failed, or not enough chunks to pair
+        (embeddings,) = embedding_groups(self.embedding_adapter, ret_docs, cosine=True)
+        if len(embeddings) < 2:
             return Performance(unit="variance", metric="PCSV", _eval=False)
-        similarity = []
-        for i in range(len(embeddings)):
-            for j in range(i + 1, len(embeddings)):
-                sim = CosineSimilarity.compute(embeddings[i], embeddings[j])
-                similarity.append(sim)
-        mean = np.mean(similarity)
-        variance = np.mean((np.array(similarity) - mean) ** 2)
+        # Vectorize each suffix without allocating a quadratic pair matrix.
+        mean = pairwise_cosine_mean(embeddings)
+        squared_deviation = sum(
+            np.sum((np.clip(embeddings[i + 1:] @ row, -1.0, 1.0) - mean) ** 2)
+            for i, row in enumerate(embeddings[:-1])
+        )
+        count = len(embeddings)
+        variance = 2 * squared_deviation / (count * (count - 1))
         return Performance(score=variance, unit="variance", metric="PCSV")

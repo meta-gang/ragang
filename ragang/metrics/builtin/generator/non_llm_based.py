@@ -1,6 +1,7 @@
 
-from ragang.metrics.builtin._validation import valid_text, valid_texts
+from ragang.metrics.builtin._validation import embedding_groups, valid_text, valid_texts
 import numpy as np
+from scipy.special import expit
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.utils.tools import CosineSimilarity
@@ -10,20 +11,7 @@ from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 _EULER_MASCHERONI = 0.5772156649015329
 
 
-def _digamma_int(n: int) -> float:
-    """Digamma psi(n) for a positive integer n.
-
-    The KSG estimator only ever evaluates psi at positive integers, where it has the
-    closed form psi(n) = -gamma + sum_{m=1}^{n-1} 1/m. Computing it directly keeps the
-    estimator free of any special-function library.
-    """
-    value = -_EULER_MASCHERONI
-    for m in range(1, n):
-        value += 1.0 / m
-    return value
-
-
-def _ksg_mutual_information(xs: list[float], ys: list[float], k: int) -> float:
+def _ksg_mutual_information(xs: np.ndarray, ys: np.ndarray, k: int) -> float:
     """KSG (Kraskov-Stoegbauer-Grassberger) estimator of I(X;Y) for paired 1-D samples.
 
         I(X;Y) = psi(k) + psi(N) - <psi(n_x + 1) + psi(n_y + 1)>
@@ -33,22 +21,20 @@ def _ksg_mutual_information(xs: list[float], ys: list[float], k: int) -> float:
     along each marginal. Both lists must be the same length and paired by index.
     """
     n = len(xs)
+    psi = np.r_[-np.inf, -_EULER_MASCHERONI + np.r_[0, np.cumsum(1 / np.arange(1, n))]]
     total = 0.0
     for i in range(n):
-        dx = [abs(xs[i] - xs[j]) for j in range(n) if j != i]
-        dy = [abs(ys[i] - ys[j]) for j in range(n) if j != i]
-        eps = sorted(max(a, b) for a, b in zip(dx, dy))[k - 1]
+        dx = np.abs(xs[i] - xs)
+        dy = np.abs(ys[i] - ys)
+        eps = np.partition(np.maximum(dx, dy), k)[k]
         if eps == 0:
-            # the k-th neighbour coincides with the sample (duplicate chunks). counting
-            # nothing here would make such degenerate input score as maximal dependency,
-            # so count the coincident points instead
-            n_x = sum(1 for d in dx if d == 0)
-            n_y = sum(1 for d in dy if d == 0)
+            n_x = np.count_nonzero(dx == 0) - 1
+            n_y = np.count_nonzero(dy == 0) - 1
         else:
-            n_x = sum(1 for d in dx if d < eps)
-            n_y = sum(1 for d in dy if d < eps)
-        total += _digamma_int(n_x + 1) + _digamma_int(n_y + 1)
-    return _digamma_int(k) + _digamma_int(n) - total / n
+            n_x = np.count_nonzero(dx < eps) - 1
+            n_y = np.count_nonzero(dy < eps) - 1
+        total += psi[n_x + 1] + psi[n_y + 1]
+    return psi[k] + psi[n] - total / n
 
 
 class BaseBuiltinMetric(BaseMetric):
@@ -85,18 +71,12 @@ class AnswerContextSimilarity(BaseBuiltinMetric):
         if not (valid_texts(ret_docs) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='ACS', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        ans_vecs = self.embedding_adapter.create_embeddings([gen])
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        ans_vecs, chunk_vecs = embedding_groups(self.embedding_adapter, [gen], ret_docs, cosine=True)
         if ans_vecs.size == 0 or chunk_vecs.size == 0:  # embedding api failed
             return Performance(unit="0 to 1", metric="ACS", _eval=False)
         ans_vec = ans_vecs[0]
 
-        similarity = []
-        for chunk_vec in chunk_vecs:
-            sim = CosineSimilarity.compute(chunk_vec, ans_vec)
-            similarity.append(abs(sim))
-
-        acs_score = float(np.mean(similarity))
+        acs_score = float(np.abs(np.clip(chunk_vecs @ ans_vec, -1.0, 1.0)).mean())
 
         return Performance(score=acs_score, unit="0 to 1", metric="ACS")
 
@@ -111,6 +91,8 @@ class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
     :vartype embedding_adapter: BaseEmbeddingAdapter
     """
 
+    metric_version = "2"
+
     def evaluate(self, ret_docs: list[str], gen: str):
         """
         Compute veriance of angles between generator's answer and each retrieval chunks
@@ -122,21 +104,15 @@ class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
         :returns: Veriance of angles beteween gen_vec and each chunk_vecs
         :rtype: Performance
         """
-        if not (valid_texts(ret_docs) and valid_text(gen)):
+        if not (valid_texts(ret_docs, minimum=2) and valid_text(gen)):
             return Performance(unit='1 - angle variance', metric='ACSV', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        ans_vecs = self.embedding_adapter.create_embeddings([gen])
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        ans_vecs, chunk_vecs = embedding_groups(self.embedding_adapter, [gen], ret_docs, cosine=True)
         if ans_vecs.size == 0 or chunk_vecs.size == 0:  # embedding api failed
             return Performance(unit="1 - angle variance", metric="ACSV", _eval=False)
         ans_vec = ans_vecs[0]
-        angles = []
-        for chunk_vec in chunk_vecs:
-            cos_sim = CosineSimilarity.compute(chunk_vec, ans_vec)
-            angle = np.arccos(np.clip(cos_sim, -1.0, 1.0))
-            angles.append(angle)
-        mean_angle = np.mean(angles)
-        angle_variance = np.mean((np.array(angles) - mean_angle) ** 2)
+        angles = np.arccos(np.clip(chunk_vecs @ ans_vec, -1.0, 1.0))
+        angle_variance = np.var(angles)
         acsv_score = 1 - angle_variance
         return Performance(score=acsv_score, unit="1 - angle variance", metric="ACSV")
 
@@ -151,9 +127,8 @@ class MutualInformation_KSG(BaseBuiltinMetric):
     - ``x_i = cos(generation, chunk_i)`` -- how much the answer reflects that chunk
     - ``y_i = cos(query, chunk_i)``      -- how relevant that chunk is to the query
 
-    A high score means the generator drew on chunks in proportion to their relevance to
-    the query. A low score means the answer's content is unrelated to which chunks were
-    actually relevant, which is a hallucination signal.
+    A high score indicates estimated dependence between these observed cosine values.
+    It cannot establish which chunks the generator used or whether the answer is grounded.
 
     .. note:: The sample size equals the number of retrieved chunks, so the estimate is
         high-variance at small ``top_k``. Raise ``top_k`` for a more stable reading.
@@ -170,6 +145,8 @@ class MutualInformation_KSG(BaseBuiltinMetric):
 
     def __init__(self, param_src: list[str], embedding_adapter: BaseEmbeddingAdapter = None, llm_adapter: BaseLLMAdapter = None, k=3):
         super().__init__(param_src, llm_adapter, embedding_adapter)
+        if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+            raise ValueError("k must be a positive integer.")
         self.k = k
 
     def evaluate(self, ret_docs: list[str], generation: str, query: str) -> Performance:
@@ -187,12 +164,12 @@ class MutualInformation_KSG(BaseBuiltinMetric):
         :returns: Estimated mutual information score
         :rtype: Performance
         """
-        if not (valid_texts(ret_docs) and valid_text(generation) and valid_text(query)):
+        if not (valid_texts(ret_docs, minimum=2) and valid_text(generation) and valid_text(query)):
             return Performance(unit='nats', metric='MI_GC_KSG', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
-        gen_vecs = self.embedding_adapter.create_embeddings([generation])
-        query_vecs = self.embedding_adapter.create_embeddings([query])
+        chunk_vecs, gen_vecs, query_vecs = embedding_groups(
+            self.embedding_adapter, ret_docs, [generation], [query], cosine=True
+        )
         if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
             return Performance(unit="nats", metric="MI_GC_KSG", _eval=False)
 
@@ -205,8 +182,8 @@ class MutualInformation_KSG(BaseBuiltinMetric):
 
         gen_vec, query_vec = gen_vecs[0], query_vecs[0]
         # one paired sample per chunk: (how much the answer reflects it, how relevant it is)
-        xs = [CosineSimilarity.compute(gen_vec, vec) for vec in chunk_vecs]
-        ys = [CosineSimilarity.compute(query_vec, vec) for vec in chunk_vecs]
+        xs = np.clip(chunk_vecs @ gen_vec, -1.0, 1.0)
+        ys = np.clip(chunk_vecs @ query_vec, -1.0, 1.0)
 
         mi = _ksg_mutual_information(xs, ys, k_eff)
         # mutual information is non-negative; the estimator can dip below zero on small samples
@@ -237,20 +214,12 @@ class RetrievalDeviationfromAnswer(BaseBuiltinMetric):
         if not (valid_texts(ret_docs) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='RDA', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
-        ans_vecs = self.embedding_adapter.create_embeddings([gen])
+        chunk_vecs, ans_vecs = embedding_groups(self.embedding_adapter, ret_docs, [gen], cosine=True)
         if chunk_vecs.size == 0 or ans_vecs.size == 0:  # embedding api failed
             return Performance(unit="0 to 1", metric="RDA", _eval=False)
-        ans_vec = ans_vecs[0]
-
-        chunk_vecs = chunk_vecs / np.linalg.norm(chunk_vecs, axis=1, keepdims=True)
-        ans_vec = ans_vec / np.linalg.norm(ans_vec)
-
-        diff_vecs = chunk_vecs - ans_vec
-
-        mean_diff = np.mean(diff_vecs, axis=0)
-
-        dispersion = np.mean(np.linalg.norm(diff_vecs - mean_diff, axis=1) ** 2)
+        # Centering cancels the same answer vector from every chunk difference.
+        centered = chunk_vecs - chunk_vecs.mean(axis=0)
+        dispersion = np.mean(np.einsum("ij,ij->i", centered, centered))
         acd_score = 1 / (1 + dispersion)
 
         return Performance(score=acd_score, unit="0 to 1", metric="RDA")
@@ -282,13 +251,17 @@ class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
         if not (valid_texts(ret_docs) and valid_text(gen) and valid_text(query)):
             return Performance(unit='heuristic score', metric='RMAS', _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
-        gen_vecs = self.embedding_adapter.create_embeddings([gen])
-        query_vecs = self.embedding_adapter.create_embeddings([query])
+        chunk_vecs, gen_vecs, query_vecs = embedding_groups(
+            self.embedding_adapter, ret_docs, [gen], [query]
+        )
         if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
             return Performance(unit="heuristic score", metric="RMAS", _eval=False)
         if len(chunk_vecs) < 2:  # top-k split needs at least two chunks to compare
             return Performance(unit="heuristic score", metric="RMAS", _eval=False)
+        if any(np.any(~np.any(group, axis=1)) for group in (chunk_vecs, gen_vecs, query_vecs)):
+            return Performance(unit="heuristic score", metric="RMAS", _eval=False)
+        # One common scale preserves the relative lengths used by the centroids.
+        chunk_vecs = chunk_vecs / np.max(np.abs(chunk_vecs))
         gen_vec = gen_vecs[0]
         query_vec = query_vecs[0]
 
@@ -313,7 +286,7 @@ class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
         std_sim = np.std(similarities) + 1e-6
         norm_sim = CosineSimilarity.compute(topk_centroid, r_centroid)
         z_score = (norm_sim - mean_sim) / std_sim
-        adjustment_weight = 1 / (1 + np.exp(-z_score))
+        adjustment_weight = expit(z_score)
 
         final_score = base_score * adjustment_weight
 
