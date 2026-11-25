@@ -1,0 +1,93 @@
+# Work profiles / 업무 평가 프로필
+
+Use **Language** in the dashboard navigation to switch between Korean and English.
+Questions, answers, technical IDs, and source text keep their original wording.
+
+**Work profile** shows checks for retrieval, answer generation, and the final outcome.
+The built-in catalog covers general knowledge and 15 common work areas, including
+customer support, manufacturing, healthcare, and public services. These are starter
+checks. Your team defines the approved sources, expected decisions, and applicable policy.
+
+General metrics keep their original units. A word overlap score of zero can be
+correct when a useful document uses different words. Stage cards show a pass rate
+when the run contains work-profile decisions. See [the metric catalog](metrics.md).
+
+## Record a decision
+
+Add a `ProfileCheck` where the relevant module or grader returns a boolean. Use an
+observable fact such as a matched document ID, the policy date, or a reviewed decision.
+Omit the output if the check cannot determine a result.
+
+```python
+from ragang.metrics.profiles import ProfileCheck
+
+approved = ProfileCheck(
+    ["ret.approved_runbook"], "it_operations", "approved_runbook",
+    rubric_version="incident-policy-2026.1",
+)
+```
+
+Attach the metric to a module that can access the referenced output. Set
+`approved_runbook` to true or false after checking the environment and approved
+document version. A refusal or handoff can be the correct final outcome. Record that
+decision through an end-to-end check. Update the rubric version when the rule or
+grader changes. Keep source text, user details, and credentials out of profiles.
+
+Try the offline example:
+
+```bash
+cd examples/profile_demo
+ragang run -F profile_demo -Q custom/operations.txt
+ragang show -F profile_demo
+```
+
+Select **IT and operations**. The staging question passes each check. The production
+question fails the search check, skips the recovery steps, and passes the handoff.
+
+## Adapt the profile to your workplace
+
+Place `evaluation_profiles.json` next to `manager.py`. Use a new profile ID. The
+example below defines one check. Add checks to other stages as your policy requires.
+
+```json
+{
+  "profiles": [{
+    "id": "warehouse_a",
+    "version": "1",
+    "name": {"en": "Warehouse A", "ko": "창고 A"},
+    "criteria": [{
+      "id": "registered_handoff",
+      "stage": "end_to_end",
+      "label": {"en": "Was the handoff recorded?", "ko": "인계를 기록했나요?"},
+      "critical": true
+    }]
+  }]
+}
+```
+
+Use `project_root=Path(__file__).resolve().parent` when creating the custom check.
+Stages are `retriever`, `generator`, and `end_to_end`. Use one producer per question and
+criterion. If the same producer retries, its last recorded attempt counts, even if
+it returned no score.
+
+## Understand the card
+
+At each stage, a question passes when all its checks pass. A recorded failure
+marks that question failed. A question with an incomplete decision and no failure
+stays unscored. The headline is the share of passed questions among those with a
+stage decision. The card lists unscored questions separately. Profile and rule
+versions are kept separate. The critical line flags failures and missing decisions.
+
+Before applying a profile as a release policy, have a domain reviewer label real
+questions across common work types and edge cases. Include paraphrases, old and
+conflicting documents, multiple required sources, restricted access, and valid
+handoffs. Review cases where similarity and the work decision disagree. Set release
+thresholds and coverage requirements from that benchmark.
+
+## Dashboard build
+
+The packaged dashboard was built from RAG-APP-UI commit
+`5b23a3382dabdf323c6e5b9854814ae86a22178c` on
+`codex/ragang-ui-2026-modernization`. The two Node 26.7.0 production builds
+produced the same 12 files by SHA-256. The backend packaging manifest lists
+that exact asset set.

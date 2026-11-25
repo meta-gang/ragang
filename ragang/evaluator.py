@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from ragang.core.bases.datas.performance import Performance
+from ragang.metrics.profiles import ProfileCheck
 
 
 _SECRET_PATTERNS = (
@@ -276,6 +277,18 @@ def attach_evaluator_context(performance: Performance, metric: Any, error: BaseE
     if not performance.did_eval:
         failure = performance.failure or safe_failure(error)
     performance.attach_context(evaluator_provenance(metric, parameter_binding_version=parameter_binding_version), failure)
+    if isinstance(metric, ProfileCheck):
+        performance.scope.update(metric.result_scope())
+    else:
+        stage = getattr(type(metric), "evaluation_stage", None)
+        if stage not in ("retriever", "generator", "end_to_end"):
+            package_stages = {"retriever": "retriever", "generator": "generator", "e2e": "end_to_end"}
+            stage = next((
+                label for owner in type(metric).__mro__ for package, label in package_stages.items()
+                if owner.__module__.startswith(f"ragang.metrics.builtin.{package}.")
+            ), None)
+        if stage is not None:
+            performance.scope["evaluation_stage"] = stage
     return performance
 
 

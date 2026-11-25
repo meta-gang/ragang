@@ -14,6 +14,7 @@ from ragang.core.utils.ansi_styler import ANSIStyler
 import ragang.core.network.socket_server as ws
 from ragang.exceptions.frameworks.cli import HTMLNotFoundException
 from ragang.evaluator import safe_failure
+from ragang.metrics.profiles import profile_catalog_json
 
 stop_event = threading.Event()
 
@@ -38,6 +39,18 @@ def dashboard_handler(web_path: Path, host: str, port: int, session_token: str |
                 self.send_error(403, 'Same-origin dashboard request required')
                 return
             request_path = self.path.split('?', 1)[0]
+            if request_path == '/ragang-profiles.json':
+                try:
+                    payload = profile_catalog_json(Path.cwd()).encode("utf-8")
+                except (OSError, ValueError):
+                    self.send_error(422, "Check evaluation_profiles.json")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
             if request_path == '/ragang-session.js':
                 value = json.dumps(session_token)
                 payload = f'window.__RAGANG_SESSION_TOKEN__ = {value};'.encode()

@@ -41,7 +41,7 @@ include-package-data = true
 include = ['ragang*']
 
 [tool.setuptools.package-data]
-ragang = ['templates/**/*']
+ragang = ['templates/**/*', 'metrics/profile_data/*.json']
 
 [tool.setuptools.exclude-package-data]
 ragang = ['**/__pycache__/*', '**/*.pyc', '**/*.pyo']

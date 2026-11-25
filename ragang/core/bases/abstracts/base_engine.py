@@ -17,6 +17,7 @@ from ragang.core.network.socket_sender import SocketSender
 from ragang.core.utils.ansi_styler import ANSIStyler
 from ragang.diagnostics import diagnose_state
 from ragang.evaluator import attach_evaluator_context, build_run_metadata, safe_failure
+from ragang.metrics.profiles import ProfileCheck
 from ragang.exceptions.frameworks.engine import FlowExecutionLimitException, FlowIdNotFoundException
 
 from ragang.exceptions.user.module import FlowOutputException, InvalidModuleIdException
@@ -149,7 +150,9 @@ class FlowEngine:
                     RuntimeWarning,
                 )
                 performance = attach_evaluator_context(
-                    Performance(metric=metric.__class__.__name__, _eval=False),
+                    Performance(metric=metric.criterion_id, unit="binary", direction="higher", _eval=False)
+                    if isinstance(metric, ProfileCheck)
+                    else Performance(metric=metric.__class__.__name__, _eval=False),
                     metric,
                     exc,
                     parameter_binding_version=binding_version,
