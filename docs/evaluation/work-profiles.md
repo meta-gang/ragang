@@ -84,10 +84,16 @@ conflicting documents, multiple required sources, restricted access, and valid
 handoffs. Review cases where similarity and the work decision disagree. Set release
 thresholds and coverage requirements from that benchmark.
 
+## Reading measurement status
+
+A measured zero is included in the metric's own scale. For binary checks it means
+the criterion was not met. An unmeasured check has no usable observation (for
+example, insufficient input). A measurement failure records an evaluator or
+data error. Both have no numeric score and are excluded from the pass-rate
+denominator. Open the metric details for the recorded reason.
+
 ## Dashboard build
 
-The packaged dashboard was built from RAG-APP-UI commit
-`5b23a3382dabdf323c6e5b9854814ae86a22178c` on
-`codex/ragang-ui-2026-modernization`. The two Node 26.7.0 production builds
-produced the same 12 files by SHA-256. The backend packaging manifest lists
-that exact asset set.
+The packaged dashboard was built from `meta-gang/RAG-APP-UI` commit
+`7cf153c477f41958ac1555814746dc42695bff7b` using Node 24.22.3 and npm 11.19.1.
+The backend packaging manifest lists all 12 emitted files.
