@@ -95,5 +95,5 @@ denominator. Open the metric details for the recorded reason.
 ## Dashboard build
 
 The packaged dashboard was built from `meta-gang/RAG-APP-UI` commit
-`7cf153c477f41958ac1555814746dc42695bff7b` using Node 24.22.3 and npm 11.19.1.
+`f9981b4fa492611ac1eeef98e64ed7f3ed7f2d7b` using Node 24.22.3 and npm 11.19.1.
 The backend packaging manifest lists all 12 emitted files.
