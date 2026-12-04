@@ -29,18 +29,18 @@ def read_queries(path: Path, *, generated: bool = False) -> list[str]:
     return queries
 
 
-def _history_path(flow_id: str) -> Path:
+def history_path(flow_id: str, project_root: Path | None = None) -> Path:
     if (not isinstance(flow_id, str) or not flow_id.strip() or flow_id in {'.', '..'}
             or any(character in '/\\\x00' or ord(character) < 32 for character in flow_id)):
         raise ValueError("History flow_id must be a safe file name without path separators")
-    return Path.cwd() / 'history' / f"{flow_id}.json"
+    return (project_root or Path.cwd()) / 'history' / f"{flow_id}.json"
 
 
 @contextmanager
-def _history_lock(path: Path):
-    """Serialize writers across processes; the adjacent lock never stores data."""
+def file_lock(path: Path):
+    """Serialize writers across processes using a dedicated lock file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_suffix('.lock'), 'a+b') as lock:
+    with open(path, 'a+b') as lock:
         os.chmod(lock.name, 0o600)
         if os.name == 'nt':
             import msvcrt
@@ -62,7 +62,7 @@ def _history_lock(path: Path):
                 fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
-def update_history(flow_id: str, ts: float, results: list[State]):
+def update_history(flow_id: str, ts: float, results: list[State], *, project_root: Path | None = None):
     """Atomically save complete States, grouping calls by engine run_id.
 
     The timestamp prefix preserves chronological ordering and legacy histories.
@@ -70,11 +70,11 @@ def update_history(flow_id: str, ts: float, results: list[State]):
     """
     if not results:
         return None
-    path = _history_path(flow_id)
+    path = history_path(flow_id, project_root)
     # Preserve legacy host-local ordering; started_at carries the unambiguous UTC time.
     timestamp = datetime.fromtimestamp(ts).strftime("%y%m%d%H%M%S%f")
     fallback_id = str(uuid4())
-    with _history_lock(path):
+    with file_lock(path.with_suffix('.lock')):
         history = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
         if not isinstance(history, dict):
             raise ValueError("History must be a mapping of runs; the existing file was preserved")
@@ -111,7 +111,7 @@ def update_history(flow_id: str, ts: float, results: list[State]):
 
 
 
-def get_history(flow_id: str):
+def get_history(flow_id: str, *, project_root: Path | None = None):
     """
     returns contents of flow_id.json
     {
@@ -126,10 +126,10 @@ def get_history(flow_id: str):
         ...
     }
     """
-    history_path = _history_path(flow_id)
+    path = history_path(flow_id, project_root)
     history: dict = dict()
-    if history_path.exists():
-        with open(history_path, 'r', encoding='utf-8') as f:
+    if path.exists():
+        with open(path, 'r', encoding='utf-8') as f:
             history = json.load(f)
 
     return history

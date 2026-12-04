@@ -6,7 +6,7 @@ import asyncio
 from typing import Dict, Tuple, List
 from pathlib import Path
 
-from ragang.core.utils.cli import get_history, update_history, read_queries
+from ragang.core.utils.cli import get_history, history_path, update_history, read_queries
 from ragang.evaluator import safe_failure
 from ragang.core.network.request_context import (
     current_request, RequestContext, EXECUTION_TOPICS, supplied_request_id, validate_request_id,
@@ -20,10 +20,12 @@ def _ts_str() -> str:
 
 
 class Runner:
-    def __init__(self, handler, engine, flow_id: str):
+    def __init__(self, handler, engine, flow_id: str, *, history_root: Path | None = None):
         self.handler = handler
         self.engine = engine
         self.flow_id = flow_id
+        self.history_root = history_root
+        self._history_read_lock = asyncio.Lock()
         self._query_store: Dict[str, str] = {}
         self._execution_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
@@ -32,6 +34,9 @@ class Runner:
         self.max_request_records = 1024
         self._closing = False
 
+        if engine is None:
+            self.topic_map = {"start!": self._start_react}
+            return
         self._install_status_callback()
 
         self.topic_map = {
@@ -60,7 +65,8 @@ class Runner:
             print(f"[Runner] Warning: Flow ID '{self.flow_id}' not found in engine containers.")
 
     async def setup_handlers(self):
-        await self._broadcast_container_topology()
+        if self.engine is not None:
+            await self._broadcast_container_topology()
 
     async def _reply(self, ws, topic: str, payload: dict):
         if ws is None:
@@ -219,6 +225,10 @@ class Runner:
         if not isinstance(msg, dict) or not isinstance(msg.get('topic'), str):
             return
         topic = msg['topic']
+        if self.engine is None and topic in EXECUTION_TOPICS:
+            await self._reply(ws, 'error', {'module': 'runner', 'request_id': msg.get('request_id'),
+                'message': 'History-only dashboard. External requests are evaluated by ragang observe.'})
+            return
         operation = self.topic_map.get(topic)
         if operation is None:
             return
@@ -419,16 +429,27 @@ class Runner:
         await self._broadcast_container_topology()
 
     async def _start_react(self, msg: dict, ws):
-        print("[Backend] Start signal received!")
         try:
-            flow_id = self.flow_id
-            history = get_history(flow_id)
-            safe_history = json.loads(json.dumps(history, default=str))
-
-            await self.handler.broadcast("history", {
-                "ts": _ts_str(),
-                "history": safe_history
-            })
+            async with self._history_read_lock:
+                history = await asyncio.to_thread(get_history, self.flow_id, project_root=self.history_root)
+                await self.handler.broadcast("history", {"ts": _ts_str(), "history": history})
         except Exception as e:
             failure = safe_failure(e)
             print(f"[Backend] Error in _start_react: {failure['type']}: {failure['message']}")
+            if self.engine is None:
+                await self.handler.broadcast("error", {"module": "history", "message": "Could not read saved history."})
+
+    async def follow_history(self):
+        path = history_path(self.flow_id, self.history_root)
+        previous = None
+        while True:
+            if self.handler.subscribers.get("history"):
+                try:
+                    info = path.stat()
+                    revision = (info.st_ino, info.st_mtime_ns, info.st_size)
+                except FileNotFoundError:
+                    revision = ()
+                if revision != previous:
+                    await self._start_react({}, None)
+                    previous = revision
+            await asyncio.sleep(0.5)

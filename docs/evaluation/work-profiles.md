@@ -92,8 +92,13 @@ example, insufficient input). A measurement failure records an evaluator or
 data error. Both have no numeric score and are excluded from the pass-rate
 denominator. Open the metric details for the recorded reason.
 
+When a run records one matching profile, the dashboard selects it automatically.
+ACS measures absolute cosine similarity and RDA measures the spread of retrieved
+document vectors. Their score charts are available under **Show experimental metric
+scores**. All recorded attempts still contribute to evaluator coverage.
+
 ## Dashboard build
 
 The packaged dashboard was built from `meta-gang/RAG-APP-UI` commit
-`f9981b4fa492611ac1eeef98e64ed7f3ed7f2d7b` using Node 24.22.3 and npm 11.19.1.
+`9163c50a8c41c19154ef17c847a0006d5722ff5a` using Node 24.22.3 and npm 11.19.1.
 The backend packaging manifest lists all 12 emitted files.

@@ -194,24 +194,19 @@ class MutualInformation_KSG(BaseBuiltinMetric):
 
 
 class RetrievalDeviationfromAnswer(BaseBuiltinMetric):
-    """
-    Measure how much the generated answer deviates from the retrieved context embeddings by computing the average embedding dispersion
+    """Report the spread of normalized document vectors. Centering cancels the answer vector."""
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
-    """
+    evaluation_kind = "experimental_source_dispersion"
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
         """
-        Compute how closely the retrieved context vectors align with the generated answer by computing the average deviation and dispersion of their embeddings, then converting this deviation into a bounded score using inverse scaling.
+        Return the inverse-scaled mean squared distance from the document centroid.
 
         :param ret_docs: Retrieval chunks
         :type ret_docs: list[str]
         :param gen: Generator's answer
         :type gen: str
-        :returns: Inverse of dispersion score indicating deviation of answer from retrieval embeddings
+        :returns: Inverse of one plus the document dispersion
         :rtype: Performance
         """
         if not (valid_texts(ret_docs) and valid_text(gen)):

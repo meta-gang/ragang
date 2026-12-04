@@ -7,7 +7,7 @@ from ragang.core.decorators.serializable import serializable
 @serializable
 class Packet:
     def __init__(self, src_mid: str, data: dict[str, object], formed_output: dict[str, dict[str, Any]],
-                 performances: list[Performance], x_time: float, *,
+                 performances: list[Performance], x_time: float | None, *,
                  terminal: bool | None = None, evaluator_time: float = 0.0,
                  is_starter: bool = False, execution_id: str | None = None):
         self.src: str = src_mid  # src_mid

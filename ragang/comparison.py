@@ -77,6 +77,8 @@ def _evaluator_identity(performance: dict) -> str | None:
 
 
 def _pipeline_latency(state: dict) -> float | None:
+    if (state.get("run_metadata") or {}).get("source") == "external_observation":
+        return None
     summary_latency = (state.get("execution_summary") or {}).get("total_latency_seconds")
     if valid_score_value(summary_latency) and summary_latency >= 0:
         return float(summary_latency)
@@ -315,9 +317,14 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
         if (before := _pipeline_latency(first)) is not None
         and (after := _pipeline_latency(second)) is not None
     ]
+    observed_only = bool(baseline_states and candidate_states) and all(
+        (state.get("run_metadata") or {}).get("source") == "external_observation"
+        for states in (baseline_states, candidate_states) for state in states.values()
+    )
     return {
         "configuration": {"match": config_match, "baseline_fingerprints": baseline_fingerprints,
-                          "candidate_fingerprints": candidate_fingerprints},
+                          "candidate_fingerprints": candidate_fingerprints,
+                          **({"scope": "observation_evaluators"} if observed_only else {})},
         "query_count": {"baseline": baseline["query_count"], "candidate": candidate["query_count"]},
         "pairing": pairing,
         "execution_health": {"baseline": baseline["execution_health"], "candidate": candidate["execution_health"]},

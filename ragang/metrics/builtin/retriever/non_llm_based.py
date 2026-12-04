@@ -125,6 +125,9 @@ class JaccardSimilarityMetric(BaseBuiltinMetric):
     검색된 모든 문서에 대한 평균 Jaccard 유사도를 백분율로 반환합니다.
     """
 
+    result_name = "Jaccard Similarity Metric"
+    result_unit = "%"
+
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
         """
         Jaccard 유사도 점수를 계산합니다.
@@ -136,11 +139,12 @@ class JaccardSimilarityMetric(BaseBuiltinMetric):
         :return: Jaccard 유사도 점수를 담은 Performance 객체
         :rtype: Performance
         """
+        if valid_text(query) and isinstance(ret_docs, list) and not ret_docs:
+            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False,
+                               failure={"type": "insufficient_input", "message": "No retrieved documents to compare."})
         if not (valid_text(query) and valid_texts(ret_docs)):
-            return Performance(unit='%', metric='Jaccard Similarity Metric', _eval=False,
+            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False,
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='%', metric='Jaccard Similarity Metric', _eval=False)
 
         tokenized_query = set(query.split())
         scores = []
@@ -155,7 +159,7 @@ class JaccardSimilarityMetric(BaseBuiltinMetric):
             scores.append(score_per_doc)
 
         avg_score = np.mean(scores) * 100 if scores else 0.0
-        return Performance(score=avg_score, unit='%', metric='Jaccard Similarity Metric')
+        return Performance(score=avg_score, unit=self.result_unit, metric=self.result_name)
 
 
 class CosineSimilarityMetric(BaseBuiltinMetric):

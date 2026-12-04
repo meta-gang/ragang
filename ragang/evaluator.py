@@ -48,7 +48,7 @@ _CONTENT_FIELD_PARTS = (
     "text",
 )
 _EXPLICIT_PROVENANCE_FIELDS = {
-    "prompt_version", "corpus_version", "dataset_version", "metric_version",
+    "prompt_version", "corpus_version", "dataset_version", "metric_version", "evaluation_kind",
     "model_digest", "model_revision", "model_version", "configuration_version",
     "temperature", "seed", "top_p", "top_k", "max_tokens", "num_predict",
     "repeat_penalty",
@@ -290,6 +290,16 @@ def attach_evaluator_context(performance: Performance, metric: Any, error: BaseE
         if stage is not None:
             performance.scope["evaluation_stage"] = stage
     return performance
+
+
+def unscored_metric(metric, *, parameter_binding_version, error=None, failure=None):
+    if isinstance(metric, ProfileCheck):
+        result = Performance(metric=metric.criterion_id, unit="binary", direction="higher",
+                             _eval=False, failure=failure)
+    else:
+        result = Performance(metric=getattr(metric, "result_name", type(metric).__name__),
+                             unit=getattr(metric, "result_unit", "%"), _eval=False, failure=failure)
+    return attach_evaluator_context(result, metric, error, parameter_binding_version=parameter_binding_version)
 
 
 def build_run_metadata(container: Any) -> dict:

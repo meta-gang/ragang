@@ -2,6 +2,7 @@ import asyncio
 import logging
 import hmac
 from http import HTTPStatus
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import websockets
@@ -13,17 +14,17 @@ from ragang.core.utils.modules import create_engine
 
 
 async def main(root_path: str, flow_id: str, host: str, port: int,
-               session_token: str | None = None, allowed_origins=None, on_ready=None):
+               session_token: str | None = None, allowed_origins=None, on_ready=None, *, history_only=False):
     # disable websocket log to appear inside user console
     # further we should handle these logs with some log file
     logging.getLogger('websockets').setLevel(logging.CRITICAL)
 
-    engine = create_engine(root_path, flow_id)
-
     handler = SocketHandler()
-    engine.set_ws_sender(SocketSender(handler))
+    engine = None if history_only else create_engine(root_path, flow_id)
+    if engine is not None:
+        engine.set_ws_sender(SocketSender(handler))
 
-    runner = Runner(handler, engine=engine, flow_id=flow_id)
+    runner = Runner(handler, engine=engine, flow_id=flow_id, history_root=Path(root_path))
     await runner.setup_handlers()
 
     async def _on_message(msg: dict, ws):
@@ -47,6 +48,9 @@ async def main(root_path: str, flow_id: str, host: str, port: int,
                                      max_size=2**20):
             if on_ready is not None:
                 on_ready()
-            await asyncio.Future()
+            if history_only:
+                await runner.follow_history()
+            else:
+                await asyncio.Future()
     finally:
         await runner.shutdown()

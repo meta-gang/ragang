@@ -15,7 +15,7 @@ class State:
         self.diagnosis: dict | None = None
         self.execution_trace: list[dict] = []
         self.evaluator_latency_seconds: float = 0.0
-        self.total_wall_seconds: float = 0.0
+        self.total_wall_seconds: float | None = 0.0
         self.evaluation_summary: dict = {}
         self.execution_summary: dict = {
             "total_executions": 0,

@@ -39,10 +39,15 @@ def _select_runs(history: dict, baseline: str | None, candidate: str | None) -> 
 
 def _run_time_label(run_key: str, states: dict) -> str:
     for state in states.values():
-        started = (state.get('run_metadata') or {}).get('started_at')
+        metadata = state.get('run_metadata') or {}
+        started = metadata.get('started_at')
         if isinstance(started, str):
             try:
-                return datetime.fromisoformat(started).astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')
+                label = datetime.fromisoformat(started).astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')
+                release = metadata.get('release')
+                if metadata.get('source') == 'external_observation' and isinstance(release, str) and release.isprintable():
+                    return f"{release} · {label}"
+                return label
             except ValueError:
                 pass
     try:
@@ -54,7 +59,8 @@ def _run_time_label(run_key: str, states: dict) -> str:
 def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
     print(f"기준 실행: {baseline_label}")
     print(f"비교 실행: {candidate_label}")
-    print(f"실행 설정: {'동일' if report['configuration']['match'] else '다름'}")
+    config_label = "평가 설정" if report['configuration'].get('scope') == 'observation_evaluators' else "실행 설정"
+    print(f"{config_label}: {'동일' if report['configuration']['match'] else '다름'}")
     baseline_health = report["evaluator_health"]["baseline"]
     candidate_health = report["evaluator_health"]["candidate"]
     print(
@@ -63,10 +69,10 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
         " -> "
         f"{candidate_health['evaluated']}/{candidate_health['evaluated'] + candidate_health['not_evaluated']}"
     )
-    print(
-        "질문별 모듈 실행 시간 합의 평균: "
-        f"{report['latency_seconds']['baseline_mean']}s -> {report['latency_seconds']['candidate_mean']}s"
-    )
+    durations = [report['latency_seconds'][key] for key in ('baseline_mean', 'candidate_mean')]
+    print("질문별 모듈 실행 시간 합의 평균: " + " -> ".join(
+        f"{value}s" if value is not None else "미기록" for value in durations
+    ))
     for metric in report["metrics"]:
         if metric["delta"] is None:
             print(f"[{metric['module']}] {metric['metric']}: 비교할 공통 유효 평가가 없거나 평가 조건이 다릅니다.")

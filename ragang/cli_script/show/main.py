@@ -19,7 +19,7 @@ from ragang.metrics.profiles import profile_catalog_json
 stop_event = threading.Event()
 
 
-def dashboard_handler(web_path: Path, host: str, port: int, session_token: str | None = None):
+def dashboard_handler(web_path: Path, host: str, port: int, session_token: str | None = None, *, history_only=False):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(web_path), **kwargs)
@@ -53,7 +53,8 @@ def dashboard_handler(web_path: Path, host: str, port: int, session_token: str |
                 return
             if request_path == '/ragang-session.js':
                 value = json.dumps(session_token)
-                payload = f'window.__RAGANG_SESSION_TOKEN__ = {value};'.encode()
+                payload = (f'window.__RAGANG_SESSION_TOKEN__ = {value};'
+                           f'window.__RAGANG_HISTORY_ONLY__ = {json.dumps(history_only)};').encode()
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/javascript; charset=utf-8')
                 self.send_header('Content-Length', str(len(payload)))
@@ -79,14 +80,14 @@ def dashboard_handler(web_path: Path, host: str, port: int, session_token: str |
     return Handler
 
 
-def run_web_cli(host: str, port: int, session_token: str | None = None, on_ready=None):
+def run_web_cli(host: str, port: int, session_token: str | None = None, on_ready=None, *, history_only=False):
     web_path: Path = Path(__file__).parent.parent.parent / 'web'
     if not web_path.exists():
         raise HTMLNotFoundException()
 
     # bind to the advertised host only; the dashboard serves local evaluation results
     # and must not be reachable from the rest of the network
-    server = HTTPServer((host, port), dashboard_handler(web_path, host, port, session_token))
+    server = HTTPServer((host, port), dashboard_handler(web_path, host, port, session_token, history_only=history_only))
     if on_ready is not None:
         on_ready()
     try:
@@ -101,6 +102,7 @@ def run(args: Namespace):
     ws_port: int = 8081
     web_port: int = 8080
     flow_id: str = args.flow_id
+    view_options = {'history_only': True} if getattr(args, 'history_only', False) else {}
     user_root: Path = Path(os.getcwd())
     session_token = secrets.token_urlsafe(32)
     stop_event.clear()
@@ -115,12 +117,13 @@ def run(args: Namespace):
 
     # run ws server
     ws_thread = threading.Thread(target=launch, args=('WebSocket', lambda ready: asyncio.run(
-        ws.main(user_root, flow_id, host, ws_port, session_token=session_token, on_ready=ready))), daemon=True)
+        ws.main(user_root, flow_id, host, ws_port, session_token=session_token, on_ready=ready,
+                **view_options))), daemon=True)
     ws_thread.start()
 
     # run front
     web_thread = threading.Thread(target=launch, args=('HTTP', lambda ready:
-        run_web_cli(host, web_port, session_token, on_ready=ready)), daemon=True)
+        run_web_cli(host, web_port, session_token, on_ready=ready, **view_options)), daemon=True)
     web_thread.start()
 
     services = set()
