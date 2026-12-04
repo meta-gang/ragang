@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from ragang.core.bases.datas.state import State
+from ragang.core.utils.observation_store import merge_observations
 from ragang.exceptions.user.cli import NoConfigFileException
 
 
@@ -131,9 +132,9 @@ def update_history(flow_id: str, ts: float, results: list[State], *, project_roo
 
 
 
-def get_history(flow_id: str, *, project_root: Path | None = None):
+def get_history(flow_id: str, *, project_root: Path | None = None, include_observations: bool = True):
     """
-    returns contents of flow_id.json
+    Returns engine and external evaluation history grouped by run and request.
     {
         'ts': {
             'q_id': State,
@@ -151,7 +152,8 @@ def get_history(flow_id: str, *, project_root: Path | None = None):
     if path.exists():
         with open(path, 'r', encoding='utf-8') as f:
             history = json.load(f)
-
+    if include_observations:
+        merge_observations(path.with_suffix('.sqlite3').absolute(), history)
     return history
 
 def load_user_config():

@@ -143,9 +143,10 @@ class ExternalObservationTests(unittest.TestCase):
             self.assertEqual(json.loads(lines[1])['request_id'], EVENTS[1]['request_id'])
 
     def test_replay_reads_one_history_snapshot_and_observes_other_writers_and_removal(self):
+        self.worker = ObservationEvaluator('support', self.worker.metrics, project_root=self.root, storage='json')
         for event in EVENTS:
             self.worker.record(event)
-        restarted = ObservationEvaluator('support', _load_metrics(DEMO / 'metrics.py'), project_root=self.root)
+        restarted = ObservationEvaluator('support', _load_metrics(DEMO / 'metrics.py'), project_root=self.root, storage='json')
         with patch('ragang.observations.get_history', wraps=get_history) as read:
             self.assertEqual([restarted.record(event) for event in EVENTS], [False] * len(EVENTS))
             self.assertEqual(read.call_count, 1)
@@ -156,6 +157,53 @@ class ExternalObservationTests(unittest.TestCase):
             self.assertEqual(read.call_count, 1)
         (self.root / 'history' / 'support.json').unlink()
         self.assertTrue(restarted.record(EVENTS[0]))
+
+    def test_indexed_storage_extends_existing_run_and_keeps_legacy_records_readable(self):
+        original = ObservationEvaluator('support', self.worker.metrics, project_root=self.root, storage='json')
+        original.record(EVENTS[0])
+        legacy = self.root / 'history' / 'support.json'
+        before = legacy.read_bytes()
+        worker = ObservationEvaluator('support', self.worker.metrics, project_root=self.root, storage='sqlite')
+        self.assertFalse(worker.record(EVENTS[0]))
+        with self.assertRaises(ObservationError):
+            worker.record(dict(EVENTS[0], answer='conflict'))
+        self.assertTrue(worker.record(dict(EVENTS[0], request_id='new')))
+        self.assertFalse(self.worker.record(dict(EVENTS[0], request_id='new')))
+        with self.assertRaises(ObservationError):
+            worker.record(dict(EVENTS[0], request_id='new', answer='conflict'))
+        self.assertEqual(legacy.read_bytes(), before)
+        self.assertEqual([list(run) for run in self.history()], [['r-001', 'new']])
+        self.assertTrue(self.worker.record(EVENTS[1]))
+        self.assertEqual(len(self.history()), 2)
+        self.assertEqual(legacy.read_bytes(), before)
+
+    def test_failed_sqlite_write_can_be_retried_without_a_partial_result(self):
+        real_dumps = json.dumps
+        def serialize(value, **kwargs):
+            if isinstance(value, dict) and 'snapshots' in value:
+                raise ValueError('serialization failed')
+            return real_dumps(value, **kwargs)
+        with patch('ragang.observations.json.dumps', side_effect=serialize):
+            with self.assertRaisesRegex(ValueError, 'serialization failed'):
+                self.worker.record(EVENTS[0])
+        self.assertEqual(self.history(), [])
+        self.assertTrue(self.worker.record(EVENTS[0]))
+        self.assertFalse(self.worker.record(EVENTS[0]))
+
+    def test_refund_decision_covers_negation_preserves_unknown_conditions_and_versions_the_rule(self):
+        rule = self.worker.metrics[2]
+        for answer, expected in [
+            ('구매 후 30일 이내에 환불할 수 있습니다.', 1),
+            ('구매일로부터 030일 이내에는 환불할 수 있습니다.', 1),
+            ('구매 후 90일 이내에 환불할 수 있습니다.', 0),
+            ('구매 후 30일 이내에 환불할 수 없습니다.', 0),
+            ('구매 후 30일 이내에 환불할 수 있습니다. 예외는 상담원에게 문의하세요.', None),
+        ]:
+            with self.subTest(answer=answer):
+                result = rule.evaluate(answer)
+                self.assertEqual(result.score, expected)
+                self.assertEqual(result.did_eval, expected is not None)
+        self.assertEqual({r.rubric_version for r in self.worker.metrics[1:]}, {'refund-demo-v2'})
 
 
 class LiveObservationTests(unittest.IsolatedAsyncioTestCase):
@@ -170,7 +218,7 @@ class LiveObservationTests(unittest.IsolatedAsyncioTestCase):
             try:
                 append_observation(path, **EVENTS[0])
                 async with asyncio.timeout(15):
-                    while not (root / 'history' / 'support.json').is_file():
+                    while not get_history('support', project_root=root):
                         await asyncio.sleep(0.05)
                 with socket.socket() as available:
                     available.bind(('127.0.0.1', 0))

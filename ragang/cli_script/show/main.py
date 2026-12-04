@@ -54,6 +54,7 @@ def dashboard_handler(web_path: Path, host: str, port: int, session_token: str |
             if request_path == '/ragang-session.js':
                 value = json.dumps(session_token)
                 payload = (f'window.__RAGANG_SESSION_TOKEN__ = {value};'
+                           f'window.__RAGANG_WS_PORT__ = {port + 1};'
                            f'window.__RAGANG_HISTORY_ONLY__ = {json.dumps(history_only)};').encode()
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/javascript; charset=utf-8')
@@ -99,10 +100,15 @@ def run_web_cli(host: str, port: int, session_token: str | None = None, on_ready
 
 def run(args: Namespace):
     host: str = "127.0.0.1"
-    ws_port: int = 8081
-    web_port: int = 8080
+    web_port = getattr(args, 'port', 8080)
+    if not 1 <= web_port <= 65534:
+        raise ValueError('Dashboard port must be between 1 and 65534')
+    ws_port = web_port + 1
     flow_id: str = args.flow_id
     view_options = {'history_only': True} if getattr(args, 'history_only', False) else {}
+    socket_options = dict(view_options)
+    if web_port != 8080:
+        socket_options['allowed_origins'] = [f'http://127.0.0.1:{web_port}', f'http://localhost:{web_port}', None]
     user_root: Path = Path(os.getcwd())
     session_token = secrets.token_urlsafe(32)
     stop_event.clear()
@@ -118,7 +124,7 @@ def run(args: Namespace):
     # run ws server
     ws_thread = threading.Thread(target=launch, args=('WebSocket', lambda ready: asyncio.run(
         ws.main(user_root, flow_id, host, ws_port, session_token=session_token, on_ready=ready,
-                **view_options))), daemon=True)
+                **socket_options))), daemon=True)
     ws_thread.start()
 
     # run front
@@ -131,7 +137,7 @@ def run(args: Namespace):
         try:
             name, failure = startup.get(timeout=30)
         except queue.Empty:
-            raise RuntimeError('Dashboard startup timed out; check the local model and ports 8080/8081') from None
+            raise RuntimeError(f'Dashboard startup timed out; check the local model and ports {web_port}/{ws_port}') from None
         if failure:
             raise RuntimeError(f"{name} startup failed ({failure['type']}): {failure['message']}")
         services.add(name)

@@ -105,5 +105,5 @@ scores**. All recorded attempts still contribute to evaluator coverage.
 ## Dashboard build
 
 The packaged dashboard was built from `meta-gang/RAG-APP-UI` commit
-`dd902212c8354564f55be13417221f35b6c95e49` using Node 24.22.3 and npm 11.19.1.
+`3f1892c209e2b09ce517c27bfd4caf8739e6739c` using Node 24.22.3 and npm 11.19.1.
 The backend packaging manifest lists all 12 emitted files.

@@ -22,6 +22,7 @@ def main():
     parser_show = subparsers.add_parser("show", help="Visualize RAGANG project")
     parser_show.add_argument('-F', '--flow', action='store', type=str, help="flow id to run", dest='flow_id', required=True)
     parser_show.add_argument('--history-only', action='store_true', help="Follow saved results without loading a RAG pipeline")
+    parser_show.add_argument('--port', type=int, default=8080, help="Local dashboard port (WebSocket uses the next port)")
     parser_show.set_defaults(func=show_run)
 
     parser_observe = subparsers.add_parser("observe", help="Evaluate requests already served by an external RAG")
@@ -29,6 +30,8 @@ def main():
     parser_observe.add_argument("--input", required=True, help="UTF-8 JSONL observation file")
     parser_observe.add_argument("--follow", action="store_true", help="Keep evaluating new records as they arrive")
     parser_observe.add_argument("--metrics", help="Trusted local Python file defining metrics()")
+    parser_observe.add_argument("--storage", choices=("auto", "sqlite", "json"), default="auto",
+                                help="Use SQLite for new flows and retain existing JSON histories by default")
     parser_observe.set_defaults(func=observe_run)
 
     # $ ragang run

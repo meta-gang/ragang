@@ -1,4 +1,25 @@
-# 현재 설치된 프런트엔드 빌드
+# 0.0.9b0 대시보드 빌드
+
+2026-12-04에 `meta-gang/RAG-APP-UI`의 `codex/ragang-ui-2026-modernization` 브랜치에서 커밋 `3f1892c209e2b09ce517c27bfd4caf8739e6739c`를 빌드했습니다. Node 24.22.3과 npm 11.19.1로 `npm test` 108개와 `npm run typecheck`를 통과했습니다. 커밋을 별도 디렉터리에 풀어 `npm ci`와 `npm run build`를 실행한 뒤 배포 자산 12개의 바이트가 모두 일치하는지 확인했습니다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `229.6e5974c0e8e79946ac5b.js` | `fa4a3bce6a68c1e7540a0fd6189e1bd63badbad42e03c433bd509eaf969ff264` |
+| `229.6e5974c0e8e79946ac5b.js.LICENSE.txt` | `45f66c349eb99046f368fd455c7823e4e588f47ca18338c95bec8aba27704134` |
+| `229.6e5974c0e8e79946ac5b.js.map` | `63b2f017464726f6ec36725cab2baaab22b348592d4b31d178b0868a1adbdd52` |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `index.html` | `04edcee351c9128ffe3e70b614a3f4e485e57f4eb6355088e51893fcebe5fe21` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.271e58882a54c5d66721.js` | `dd63426ac891783bb860aedd245244bc6ed348f45ef6539c87efce5f7867eae0` |
+| `main.271e58882a54c5d66721.js.map` | `193c98b2de344f61ca4d7679372627c0e93fd2da46594190a0123cca55a85be3` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `59f1edbe83523dfe9555d701b63f584efc73be7568b9497c4945320518a0a49e` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
+## 과거 빌드 기록
+
+### 이전 대시보드 빌드
 
 검증일: 2026-11-03. Source repository: `meta-gang/RAG-APP-UI`.
 Source branch: `codex/ragang-ui-2026-modernization`.
@@ -46,7 +67,7 @@ Pretendard Variable v1.3.9 WOFF2와 SIL OFL 원문은 앞서 검증한 원본과
 
 ## 이전 설치 기록
 
-# 현재 설치된 프런트엔드 빌드
+### 이전 대시보드 빌드
 
 검증일: 2026-11-03. Source repository: `meta-gang/RAG-APP-UI`.
 Source branch: `codex/ragang-ui-2026-modernization`.
@@ -95,7 +116,7 @@ ragang-session.js는 precache하지 않는다. 실행별 세션 bootstrap은 로
 
 ## 이전 설치 기록
 
-# 현재 설치된 프런트엔드 빌드
+### 이전 대시보드 빌드
 
 검증일: 2026-10-26. Source repository: `meta-gang/RAG-APP-UI`.
 Source branch: `codex/ragang-ui-2026-modernization`.
@@ -138,7 +159,7 @@ precache하지 않으며 navigation과 session bootstrap은 NetworkOnly다. 세�
 
 ## 이전 설치 기록
 
-# 현재 설치된 프런트엔드 빌드
+### 이전 대시보드 빌드
 
 검증일: 2026-10-25. Source repository: `meta-gang/RAG-APP-UI`.
 Source branch: `codex/ragang-ui-2026-modernization`.

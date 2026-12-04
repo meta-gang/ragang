@@ -445,7 +445,7 @@ class Runner:
         previous = object()
         while True:
             if self.handler.subscribers.get("history"):
-                revision = history_revision(path)
+                revision = (history_revision(path), history_revision(path.with_suffix('.sqlite3')))
                 if revision != previous:
                     await self._start_react({}, None)
                     previous = revision

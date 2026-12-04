@@ -66,7 +66,7 @@ def _lines(path: Path, follow: bool):
 
 
 def run(args):
-    worker = ObservationEvaluator(args.flow_id, _load_metrics(args.metrics), project_root=Path.cwd())
+    worker = ObservationEvaluator(args.flow_id, _load_metrics(args.metrics), project_root=Path.cwd(), storage=args.storage)
     saved = skipped = rejected = 0
     for number, raw in _lines(Path(args.input), args.follow):
         if not raw.strip():

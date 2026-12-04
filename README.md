@@ -12,6 +12,8 @@ RAGANG은 사용자의 RAG를 모듈로 연결해 실행하고, **어떤 문서�
 
 운영 중인 RAG에는 최종 응답 기록을 한 번 연결할 수 있습니다. `ragang observe --follow`가 실제 요청을 자동 평가하고, `ragang show --history-only`에서 배포별 오류와 원문을 확인합니다. [LangGraph 예제와 외부 RAG 연동 방법](docs/evaluation/external-requests.md)
 
+Haystack·LlamaIndex에 연결한 공개 질문 96개와 평가기 강제 종료를 포함한 요청 2,000건의 결과를 확인할 수 있습니다. [릴리스 검증 결과와 재현 방법](docs/validation/OBSERVED_RAG_RELEASE.md)
+
 ![RAGANG 대시보드: 실행 선택, 질문 성공·실패, 평가 상태와 지표 결과](docs/validation/images/redesign-2026/dashboard-desktop.png)
 
 *실제 실행 엔진과 대시보드로 촬영한 오프라인 예제입니다. 화면의 값은 연결·상태 표시 검증용이며 실제 모델의 성능 측정치가 아닙니다.*

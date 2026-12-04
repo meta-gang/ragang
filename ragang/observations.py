@@ -13,6 +13,7 @@ from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.packet import Packet
 from ragang.core.bases.datas.state import State
 from ragang.core.utils.cli import file_lock, get_history, history_path, history_revision, update_history
+from ragang.core.utils.observation_store import open_observations
 from ragang.diagnostics import diagnose_state
 from ragang.evaluator import attach_evaluator_context, evaluator_provenance, unscored_metric
 
@@ -96,6 +97,7 @@ def append_observation(path: str | Path, *, request_id: str, release: str, query
     line = (json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     path = Path(path)
     with file_lock(path.with_name(path.name + ".lock")):
+        new_file = not path.exists()
         flags = os.O_CREAT | os.O_APPEND
         try:
             fd = os.open(path, os.O_RDWR | flags, 0o600)
@@ -110,6 +112,14 @@ def append_observation(path: str | Path, *, request_id: str, release: str, query
                 if output.read(1) != b"\n":
                     line = b"\n" + line
             output.write(line)
+            output.flush()
+            os.fsync(output.fileno())
+        if new_file and os.name == "posix":
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
 
 
 def _digest(value) -> str:
@@ -117,13 +127,18 @@ def _digest(value) -> str:
 
 
 class ObservationEvaluator:
-    def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path):
+    def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path, storage: str = "auto"):
         self.flow_id = flow_id
         self.project_root = Path(project_root)
         self._history_path = history_path(flow_id, self.project_root)
+        if storage not in {"auto", "json", "sqlite"}:
+            raise ValueError("storage must be auto, json or sqlite")
+        self.storage = storage
+        self._database = self._history_path.with_suffix(".sqlite3")
         self.lock = self._history_path.parent / ".observers" / (self._history_path.name + ".lock")
         self._revision = None
         self._recorded = {}
+        self._legacy_keys = {}
         self.metrics = list(metrics)
         if not self.metrics or any(not isinstance(metric, BaseMetric) or not metric.param_refs for metric in self.metrics):
             raise ValueError("Supply metrics with explicit observed.* or checks.* inputs")
@@ -145,26 +160,57 @@ class ObservationEvaluator:
             revision = history_revision(self._history_path)
             if revision != self._revision:
                 recorded = {}
-                for states in get_history(self.flow_id, project_root=self.project_root).values():
+                legacy_keys = {}
+                legacy = get_history(self.flow_id, project_root=self.project_root, include_observations=False)
+                for history_key, states in legacy.items():
                     for qid, state in states.items():
                         metadata = state.get("run_metadata") if isinstance(state, dict) else None
                         if isinstance(metadata, dict) and metadata.get("source") == "external_observation":
-                            recorded[metadata.get("run_id"), qid] = metadata.get("observation_digest")
+                            stored_run = metadata.get("run_id")
+                            recorded[stored_run, qid] = metadata.get("observation_digest")
+                            legacy_keys[stored_run] = history_key
                 self._recorded = recorded
+                self._legacy_keys = legacy_keys
                 self._revision = revision
             key = (run_id, request_id)
             if key in self._recorded:
-                if self._recorded[key] != digest:
-                    raise ObservationError("Conflicting request ID within this release and evaluator configuration")
-                return False
-            state = self._evaluate(row)
-            ts = datetime.fromisoformat(row["observed_at"]).timestamp() if "observed_at" in row else time.time()
-            state.run_metadata = {"source": "external_observation", "release": row["release"], "run_id": run_id,
-                                  "config_fingerprint": self.config_id, "observation_digest": digest}
-            if "observed_at" in row:
-                state.run_metadata["observed_at"] = row["observed_at"]
-            update_history(self.flow_id, ts, [state], project_root=self.project_root)
-        return True
+                return self._replay(self._recorded[key], digest)
+            if self.storage == "json" and self._database.exists():
+                raise ObservationError("This flow already uses SQLite; select auto or sqlite")
+            indexed = self.storage == "sqlite" or (
+                self.storage == "auto" and (self._database.exists() or revision is None))
+            if indexed:
+                with open_observations(self._database) as db:
+                    found = db.execute("SELECT digest FROM observations WHERE run_id=? AND request_id=?", key).fetchone()
+                    if found:
+                        return self._replay(found[0], digest)
+                    ts, state = self._recorded_state(row, run_id, digest)
+                    stored = db.execute("SELECT history_key FROM observations WHERE run_id=? LIMIT 1", (run_id,)).fetchone()
+                    stamp = datetime.fromtimestamp(ts).strftime("%y%m%d%H%M%S%f")
+                    history_key = stored[0] if stored else self._legacy_keys.get(run_id, f"{stamp}-{run_id}")
+                    payload = json.dumps(state.serialize(), ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+                    db.execute("INSERT INTO observations (run_id, request_id, digest, history_key, payload) VALUES (?,?,?,?,?)",
+                               (run_id, request_id, digest, history_key, payload))
+            else:
+                ts, state = self._recorded_state(row, run_id, digest)
+                update_history(self.flow_id, ts, [state], project_root=self.project_root)
+            return True
+
+    @staticmethod
+    def _replay(prior, digest):
+        if prior != digest:
+            raise ObservationError("Conflicting request ID within this release and evaluator configuration")
+        return False
+
+    def _recorded_state(self, row, run_id, digest):
+        state = self._evaluate(row)
+        ts = datetime.fromisoformat(row["observed_at"]).timestamp() if "observed_at" in row else time.time()
+        state.run_metadata = {"source": "external_observation", "release": row["release"], "run_id": run_id,
+                              "config_fingerprint": self.config_id, "observation_digest": digest,
+                              "started_at": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()}
+        if "observed_at" in row:
+            state.run_metadata["observed_at"] = row["observed_at"]
+        return ts, state
 
     def _evaluate(self, row):
         state = State(row["request_id"], row["query"])
