@@ -92,6 +92,11 @@ example, insufficient input). A measurement failure records an evaluator or
 data error. Both have no numeric score and are excluded from the pass-rate
 denominator. Open the metric details for the recorded reason.
 
+Too few samples and rankings with no variation are unmeasured. An unusable
+embedding or an unreadable judge response is a measurement failure. A recorded
+failure excludes the score from release comparisons even if an older result
+also contains a number.
+
 When a run records one matching profile, the dashboard selects it automatically.
 ACS measures absolute cosine similarity and RDA measures the spread of retrieved
 document vectors. Their score charts are available under **Show experimental metric
@@ -100,5 +105,5 @@ scores**. All recorded attempts still contribute to evaluator coverage.
 ## Dashboard build
 
 The packaged dashboard was built from `meta-gang/RAG-APP-UI` commit
-`9163c50a8c41c19154ef17c847a0006d5722ff5a` using Node 24.22.3 and npm 11.19.1.
+`dd902212c8354564f55be13417221f35b6c95e49` using Node 24.22.3 and npm 11.19.1.
 The backend packaging manifest lists all 12 emitted files.

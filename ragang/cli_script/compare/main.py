@@ -5,7 +5,7 @@ from datetime import datetime
 from argparse import Namespace
 
 from ragang.comparison import compare_runs
-from ragang.core.utils.cli import get_history
+from ragang.core.utils.cli import get_history, run_started_at
 
 
 def _select_runs(history: dict, baseline: str | None, candidate: str | None) -> tuple[str, str]:
@@ -19,9 +19,7 @@ def _select_runs(history: dict, baseline: str | None, candidate: str | None) -> 
 
     def chronology(key):
         states = history[key]
-        started = next(((state.get('run_metadata') or {}).get('started_at')
-                        for state in states.values() if isinstance(state, dict)
-                        and (state.get('run_metadata') or {}).get('started_at')), None)
+        started = run_started_at(states)
         if started:
             try:
                 return datetime.fromisoformat(started).timestamp(), key

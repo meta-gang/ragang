@@ -10,6 +10,8 @@ class Performance:
                  evidence: list[dict] | None = None, scope: dict | None = None,
                  direction: str | None = None, metric_version: str | None = None):
         self.__score: float | None = None
+        if _eval is True and isinstance(failure, dict) and failure:
+            _eval = False
         if _eval is True and isinstance(score, Real) and not isinstance(score, bool):
             try:
                 self.__score = float(score)
@@ -70,6 +72,9 @@ class Performance:
         self.__evaluator = evaluator
         if failure is not None:
             self.__failure = failure
+            if isinstance(failure, dict) and failure:
+                self.__did_eval = False
+                self.__score = None
 
     def __str__(self):
         # light blue colored score text

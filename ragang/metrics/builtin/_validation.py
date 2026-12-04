@@ -1,6 +1,7 @@
 """Input and adapter output checks shared by built-in metrics."""
 
 import numpy as np
+from ragang.core.bases.datas.performance import Performance
 
 
 def valid_text(value) -> bool:
@@ -10,6 +11,24 @@ def valid_text(value) -> bool:
 def valid_texts(value, minimum: int = 1) -> bool:
     return (isinstance(value, (list, tuple)) and len(value) >= minimum
             and all(valid_text(item) for item in value))
+
+
+def text_input_failure(*, texts=(), groups=()):
+    """After text validation fails, distinguish too few samples from malformed values."""
+    if all(valid_text(value) for value in texts) and all(valid_texts(group, minimum=0) for group in groups):
+        return {"type": "insufficient_input", "message": "Too few text samples were provided for this metric."}
+    return {"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."}
+
+
+def embedding_failure(metric, unit):
+    return Performance(metric=metric, unit=unit, _eval=False, failure={
+        "type": "invalid_embedding_result", "message": "The embedding adapter returned unusable vectors."})
+
+
+def judge_failure(metric, unit, *, malformed=False):
+    failure = ({"type": "invalid_judge_output", "message": "The judge response did not match the metric's required format."}
+               if malformed else {"type": "judge_adapter_error", "message": "The judge adapter did not return usable text."})
+    return Performance(metric=metric, unit=unit, _eval=False, failure=failure)
 
 
 def embedding_groups(adapter, *texts, cosine=False):

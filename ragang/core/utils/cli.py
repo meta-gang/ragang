@@ -36,6 +36,26 @@ def history_path(flow_id: str, project_root: Path | None = None) -> Path:
     return (project_root or Path.cwd()) / 'history' / f"{flow_id}.json"
 
 
+def history_revision(path: Path):
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def run_started_at(states) -> str | None:
+    """The first saved state anchors the run, including for numerically named requests."""
+    if not isinstance(states, dict):
+        return None
+    for state in states.values():
+        metadata = state.get("run_metadata") if isinstance(state, dict) else None
+        started = metadata.get("started_at") if isinstance(metadata, dict) else None
+        if isinstance(started, str) and started:
+            return started
+    return None
+
+
 @contextmanager
 def file_lock(path: Path):
     """Serialize writers across processes using a dedicated lock file."""

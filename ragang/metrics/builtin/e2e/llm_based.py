@@ -1,5 +1,7 @@
 
-from ragang.metrics.builtin._validation import embedding_groups, judge_text, valid_text, valid_texts
+from ragang.metrics.builtin._validation import (
+    embedding_failure, embedding_groups, judge_failure, judge_text, valid_text, valid_texts,
+)
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
@@ -74,7 +76,7 @@ class E2ESYNRelevancyMetric(BaseBuiltinMetric):
         try:
             text = judge_text(self.llm_adapter, prompt, user_query)
             if text is None:
-                return Performance(unit="binary", metric="Yes/No Relevancy", _eval=False)
+                return judge_failure('Yes/No Relevancy', 'binary')
             response_text = text.strip().upper()
             if response_text == "Y":
                 score = 1.0
@@ -82,10 +84,10 @@ class E2ESYNRelevancyMetric(BaseBuiltinMetric):
                 score = 0.0
             else:
                 logger.warning("LLM returned a value outside the Yes/No relevancy schema.")
-                return Performance(unit="binary", metric="Yes/No Relevancy", _eval=False)
+                return judge_failure('Yes/No Relevancy', 'binary', malformed=True)
         except (KeyError, AttributeError):
             logger.error("Failed to parse the Yes/No relevancy response schema.")
-            return Performance(unit="binary", metric="Yes/No Relevancy", _eval=False)
+            return judge_failure('Yes/No Relevancy', 'binary', malformed=True)
         return Performance(score=score, unit="binary", metric="Yes/No Relevancy")
 
 
@@ -146,14 +148,14 @@ class E2EScoringRelevancyMetric(BaseBuiltinMetric):
         try:
             text = judge_text(self.llm_adapter, prompt, user_query)
             if text is None:
-                return Performance(unit="0 to 1", metric="Simple Score Relevancy", _eval=False)
+                return judge_failure('Simple Score Relevancy', '0 to 1')
             raw_score = float(text)
             if raw_score not in {0.0, 1.0, 2.0}:
-                return Performance(unit="0 to 1", metric="Simple Score Relevancy", _eval=False)
+                return judge_failure('Simple Score Relevancy', '0 to 1', malformed=True)
             score = raw_score / 2.0
         except (ValueError, KeyError, TypeError):
             logger.warning("Failed to parse the simple relevancy score schema.")
-            return Performance(unit="0 to 1", metric="Simple Score Relevancy", _eval=False)
+            return judge_failure('Simple Score Relevancy', '0 to 1', malformed=True)
         return Performance(score=score, unit="0 to 1", metric="Simple Score Relevancy")
 
 
@@ -203,11 +205,11 @@ class E2EQGenRelevancyMetric(BaseBuiltinMetric):
 
         text = judge_text(self.llm_adapter, prompt, user_query)
         if text is None:
-            return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
+            return judge_failure('Q-Gen Relevancy', '-1 to 1')
         responses = [line.strip() for line in text.splitlines() if line.strip()]
 
         (embeddings,) = embedding_groups(self.embedding_adapter, [query, *responses], cosine=True)
         if not len(embeddings):
-            return Performance(unit="-1 to 1", metric="Q-Gen Relevancy", _eval=False)
+            return embedding_failure('Q-Gen Relevancy', '-1 to 1')
         similarities = np.clip(embeddings[1:] @ embeddings[0], -1.0, 1.0)
         return Performance(score=float(similarities.mean()), unit="-1 to 1", metric="Q-Gen Relevancy")

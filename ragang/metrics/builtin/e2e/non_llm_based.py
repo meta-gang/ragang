@@ -1,5 +1,7 @@
 
-from ragang.metrics.builtin._validation import embedding_groups, pairwise_cosine_mean, valid_text, valid_texts
+from ragang.metrics.builtin._validation import (
+    embedding_failure, embedding_groups, pairwise_cosine_mean, text_input_failure, valid_text, valid_texts,
+)
 import numpy as np
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
@@ -40,7 +42,7 @@ class AnswerQuerySimilarity(BaseBuiltinMetric):
                                failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
         (embeddings,) = embedding_groups(self.embedding_adapter, [query, gen], cosine=True)
         if len(embeddings) < 2:  # embedding api failed
-            return Performance(unit="-1 to 1", metric="AQS", _eval=False)
+            return embedding_failure('AQS', '-1 to 1')
         query_vec, ans_vec = embeddings[0], embeddings[1]
 
         aqs_score = np.clip(query_vec @ ans_vec, -1.0, 1.0)
@@ -69,11 +71,11 @@ class e2eCosineConsistencyMetric(BaseBuiltinMetric):
         """
         if not (valid_texts(gens, minimum=2)):
             return Performance(unit='-1 to 1', metric='E2E Consistency', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(groups=(gens,)))
         try:
             (gen_vectors,) = embedding_groups(self.embedding_adapter, gens, cosine=True)
             if len(gen_vectors) < 2:
-                return Performance(unit="-1 to 1", metric="E2E Consistency", _eval=False)
+                return embedding_failure('E2E Consistency', '-1 to 1')
             score = pairwise_cosine_mean(gen_vectors)
         except Exception as exc:
             return Performance(
@@ -112,11 +114,11 @@ class e2eCovarianceConsistencyMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(gens, minimum=2)):
             return Performance(unit='variance', metric='E2E Query-Answer Consistency Variance', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(query,), groups=(gens,)))
         try:
             query_vector, gen_vectors = embedding_groups(self.embedding_adapter, [query], gens, cosine=True)
             if not len(query_vector):
-                return Performance(unit="variance", metric="E2E Query-Answer Consistency Variance", _eval=False)
+                return embedding_failure('E2E Query-Answer Consistency Variance', 'variance')
             cos_sims = np.clip(gen_vectors @ query_vector[0], -1.0, 1.0)
             consistency_score = float(np.var(cos_sims))
         except Exception as exc:

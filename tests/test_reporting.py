@@ -81,6 +81,21 @@ def _state(*, score: float | None, did_eval: bool, latency: float, fingerprint: 
 
 
 class ReportingTests(unittest.TestCase):
+    def test_reported_error_overrides_a_numeric_score_in_new_and_saved_results(self):
+        failure = {"type": "invalid_judge_output", "message": "Invalid verdict"}
+        p = Performance(score=0, metric='rule', failure=failure)
+        self.assertFalse(p.did_eval)
+        self.assertIsNone(p.score)
+        for fields in (('metric', 'score', 'did_eval', 'failure'),
+                       tuple('_Performance__' + k for k in ('metric', 'score', 'did_eval', 'failure'))):
+            failed = dict(zip(fields, ('rule', 0, True, failure)))
+            good = dict(zip(fields, ('rule', 0, True, None)))
+            state = {'query': 'q', 'performances': [failed, good]}
+            summary = summarize_run({'q': state})
+            self.assertEqual(summary['evaluator_health']['evaluated'], 1)
+            self.assertEqual(summary['evaluator_health']['failure_types'], {'invalid_judge_output': 1})
+            self.assertEqual(diagnose_state(state)['evaluator_health']['evaluated'], 1)
+
     def test_metric_summary_reports_coverage_range_and_variation(self):
         states = {
             "q1": _state(score=20, did_eval=True, latency=0.1, fingerprint="same"),

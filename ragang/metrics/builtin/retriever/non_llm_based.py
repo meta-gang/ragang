@@ -36,7 +36,9 @@
 
 """
 
-from ragang.metrics.builtin._validation import embedding_groups, pairwise_cosine_mean, valid_text, valid_texts
+from ragang.metrics.builtin._validation import (
+    embedding_failure, embedding_groups, pairwise_cosine_mean, text_input_failure, valid_text, valid_texts,
+)
 import numpy as np
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
@@ -99,9 +101,7 @@ class KeywordMatchingMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='%', metric='Keyword Matching Metric', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='%', metric='Keyword Matching Metric', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         tokenized_query = set(query.split())
         scores = []
@@ -139,12 +139,9 @@ class JaccardSimilarityMetric(BaseBuiltinMetric):
         :return: Jaccard 유사도 점수를 담은 Performance 객체
         :rtype: Performance
         """
-        if valid_text(query) and isinstance(ret_docs, list) and not ret_docs:
-            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False,
-                               failure={"type": "insufficient_input", "message": "No retrieved documents to compare."})
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit=self.result_unit, metric=self.result_name, _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         tokenized_query = set(query.split())
         scores = []
@@ -184,15 +181,13 @@ class CosineSimilarityMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='-1 to 1', metric='Cosine Similarity Metric', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='-1 to 1', metric='Cosine Similarity Metric', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         query_vecs, doc_vecs = embedding_groups(
             self.embedding_adapter, [query], ret_docs, cosine=True
         )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
-            return Performance(unit='-1 to 1', metric='Cosine Similarity Metric', _eval=False)
+            return embedding_failure('Cosine Similarity Metric', '-1 to 1')
         query_vec = query_vecs[0]
 
         similarity_scores = np.clip(doc_vecs @ query_vec, -1.0, 1.0)
@@ -224,15 +219,13 @@ class EuclideanDistanceMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='distance', metric='Euclidean Distance Metric', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='distance', metric='Euclidean Distance Metric', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         query_vecs, doc_vecs = embedding_groups(
             self.embedding_adapter, [query], ret_docs
         )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
-            return Performance(unit='distance', metric='Euclidean Distance Metric', _eval=False)
+            return embedding_failure('Euclidean Distance Metric', 'distance')
         return _mean_embedding_distance(query_vecs[0], doc_vecs, 'Euclidean Distance Metric')
 
 
@@ -258,15 +251,13 @@ class ManhattanDistanceMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='distance', metric='Manhattan Distance Metric', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='distance', metric='Manhattan Distance Metric', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         query_vecs, doc_vecs = embedding_groups(
             self.embedding_adapter, [query], ret_docs
         )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
-            return Performance(unit='distance', metric='Manhattan Distance Metric', _eval=False)
+            return embedding_failure('Manhattan Distance Metric', 'distance')
         return _mean_embedding_distance(query_vecs[0], doc_vecs, 'Manhattan Distance Metric', manhattan=True)
 
 
@@ -291,15 +282,13 @@ class NegativeRejectionRateMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         query_vecs, doc_vecs = embedding_groups(
             self.embedding_adapter, [query], ret_docs, cosine=True
         )
         if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
-            return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False)
+            return embedding_failure('Negative Rejection Rate Metric', '%')
         query_vec = query_vecs[0]
 
         similarities = np.clip(doc_vecs @ query_vec, -1.0, 1.0)
@@ -369,11 +358,7 @@ class PrecisionMetric(BaseBuiltinMetric):
         """
         if not (valid_texts(retrieved) and valid_texts(ground_truth)):
             return Performance(unit='0 to 1', metric='Precision', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not retrieved:
-            return Performance(unit='0 to 1', metric='Precision', _eval=False)
-        if not ground_truth:
-            return Performance(unit='0 to 1', metric='Precision', _eval=False)
+                               failure=text_input_failure(groups=(retrieved, ground_truth)))
 
         relevant_count = 0
         if self.mode == 'token':
@@ -389,7 +374,7 @@ class PrecisionMetric(BaseBuiltinMetric):
             )
 
             if retrieved_embs.size == 0 or ground_truth_embs.size == 0:
-                return Performance(unit='0 to 1', metric='Precision', _eval=False)
+                return embedding_failure('Precision', '0 to 1')
 
             for ret_emb in retrieved_embs:
                 sims = np.clip(ground_truth_embs @ ret_emb, -1.0, 1.0)
@@ -421,14 +406,18 @@ class RankingConsistencyKendallTau(BaseBuiltinMetric):
         if not all(
             isinstance(ranking, (list, tuple, np.ndarray))
             and (not isinstance(ranking, np.ndarray) or ranking.ndim == 1)
-            and len(ranking) >= 2
             and all(isinstance(rank, (int, np.integer)) and not isinstance(rank, bool) for rank in ranking)
             for ranking in (ranking1, ranking2)
         ) or len(ranking1) != len(ranking2):
-            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False)
+            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, failure={
+                "type": "invalid_metric_input", "message": "Rankings must be equal-length sequences of integers."})
+        if len(ranking1) < 2:
+            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, failure={
+                "type": "insufficient_input", "message": "At least two paired ranks are required."})
         tau, _ = kendalltau(ranking1, ranking2)
         if not np.isfinite(tau):
-            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False)
+            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, failure={
+                "type": "degenerate_samples", "message": "Both rankings require variation."})
         return Performance(score=tau, unit='-1 to 1', metric="Kendall's Tau")
 
 
@@ -448,16 +437,14 @@ class DiversityMetric(BaseBuiltinMetric):
         :return: 계산된 다양성 점수를 담은 Performance 객체
         :rtype: Performance
         """
-        if not (valid_texts(ret_docs)):
+        if not valid_texts(ret_docs, minimum=2):
             return Performance(unit='0 to 2', metric='Diversity', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs or len(ret_docs) < 2:
-            return Performance(unit='0 to 2', metric='Diversity', _eval=False)
+                               failure=text_input_failure(groups=(ret_docs,)))
 
         (doc_embeddings,) = embedding_groups(self.embedding_adapter, ret_docs, cosine=True)
 
         if len(doc_embeddings) < 2:
-            return Performance(unit='0 to 2', metric='Diversity', _eval=False)
+            return embedding_failure('Diversity', '0 to 2')
 
         mean_similarity = pairwise_cosine_mean(doc_embeddings)
         diversity_score = 1 - mean_similarity
@@ -484,16 +471,14 @@ class GeneralizedEmbeddingCoverageError(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='distance', metric='GECE', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='distance', metric='GECE', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         query_embeddings, doc_embeddings = embedding_groups(
             self.embedding_adapter, [query], ret_docs
         )
 
         if query_embeddings.size == 0 or doc_embeddings.size == 0:  # guard before indexing
-            return Performance(unit='distance', metric='GECE', _eval=False)
+            return embedding_failure('GECE', 'distance')
         return _mean_embedding_distance(query_embeddings[0], doc_embeddings, 'GECE')
 
 
@@ -517,16 +502,14 @@ class EmbeddingCosineSimilarityEvaluation(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='-1 to 1', metric='Embedding Cosine Similarity', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
-        if not ret_docs:
-            return Performance(unit='-1 to 1', metric='Embedding Cosine Similarity', _eval=False)
+                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
         query_embeddings, doc_embeddings = embedding_groups(
             self.embedding_adapter, [query], ret_docs, cosine=True
         )
 
         if query_embeddings.size == 0 or doc_embeddings.size == 0:  # guard before indexing
-            return Performance(unit='-1 to 1', metric='Embedding Cosine Similarity', _eval=False)
+            return embedding_failure('Embedding Cosine Similarity', '-1 to 1')
         query_embedding = query_embeddings[0]
 
         sims = np.clip(doc_embeddings @ query_embedding, -1.0, 1.0)
@@ -555,12 +538,12 @@ class PairwiseCosineSimilarityVariance(BaseBuiltinMetric):
         :returns: Variance score of pairwise cosine similarities indicating semantic spread
         :rtype: Performance
         """
-        if not (valid_texts(ret_docs)):
+        if not (valid_texts(ret_docs, minimum=2)):
             return Performance(unit='variance', metric='PCSV', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(groups=(ret_docs,)))
         (embeddings,) = embedding_groups(self.embedding_adapter, ret_docs, cosine=True)
         if len(embeddings) < 2:
-            return Performance(unit="variance", metric="PCSV", _eval=False)
+            return embedding_failure('PCSV', 'variance')
         # Vectorize each suffix without allocating a quadratic pair matrix.
         mean = pairwise_cosine_mean(embeddings)
         squared_deviation = sum(

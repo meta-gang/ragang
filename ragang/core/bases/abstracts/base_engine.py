@@ -20,7 +20,7 @@ from ragang.evaluator import attach_evaluator_context, build_run_metadata, safe_
 from ragang.exceptions.frameworks.engine import FlowExecutionLimitException, FlowIdNotFoundException
 
 from ragang.exceptions.user.module import FlowOutputException, InvalidModuleIdException
-from ragang.exceptions.user.module import UnlinkedModuleException, ModuleOutputException
+from ragang.exceptions.user.module import MissingMetricInput, UnlinkedModuleException, ModuleOutputException
 from ragang.exceptions.user.container import DuplicateFlowIdException
 
 
@@ -143,12 +143,15 @@ class FlowEngine:
                     parameter_binding_version=binding_version,
                 )
             except Exception as exc:
+                failure = safe_failure(exc)
+                if isinstance(exc, MissingMetricInput):
+                    failure["type"] = "insufficient_input"
                 warnings.warn(
                     f"Metric '{metric.__class__.__name__}' was not evaluated: "
-                    f"{safe_failure(exc)['type']}: {safe_failure(exc)['message']}",
+                    f"{failure['type']}: {failure['message']}",
                     RuntimeWarning,
                 )
-                performance = unscored_metric(metric, error=exc, parameter_binding_version=binding_version)
+                performance = unscored_metric(metric, failure=failure, parameter_binding_version=binding_version)
             if not legacy_e2e:
                 performance.scope["input_execution_ids"] = bindings
             results.append(performance)
@@ -165,7 +168,7 @@ class FlowEngine:
                 if bindings is not None and execution_id:
                     bindings[ref] = execution_id
                 return value
-            raise ModuleOutputException(f"Cannot resolve metric parameter '{key}' from module '{module_id}' output")
+            raise MissingMetricInput(f"Cannot resolve metric parameter '{key}' from module '{module_id}' output")
 
         # get from previously executed other modules
         snapshot: list[Packet] = state.snapshots.get(module_id, None)
@@ -183,7 +186,7 @@ class FlowEngine:
         output = getattr(last_packet, "data", None)
         value = output.get(key, None)
         if value is None:
-            raise ModuleOutputException(f"Cannot resolve metric parameter '{key}' from module '{module_id}' output")
+            raise MissingMetricInput(f"Cannot resolve metric parameter '{key}' from module '{module_id}' output")
 
         return value
 

@@ -1,5 +1,7 @@
 
-from ragang.metrics.builtin._validation import embedding_groups, valid_text, valid_texts
+from ragang.metrics.builtin._validation import (
+    embedding_failure, embedding_groups, text_input_failure, valid_text, valid_texts,
+)
 import numpy as np
 from scipy.special import expit
 from ragang.core.bases.datas.performance import Performance
@@ -70,10 +72,10 @@ class AnswerContextSimilarity(BaseBuiltinMetric):
         """
         if not (valid_texts(ret_docs) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='ACS', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(gen,), groups=(ret_docs,)))
         ans_vecs, chunk_vecs = embedding_groups(self.embedding_adapter, [gen], ret_docs, cosine=True)
         if ans_vecs.size == 0 or chunk_vecs.size == 0:  # embedding api failed
-            return Performance(unit="0 to 1", metric="ACS", _eval=False)
+            return embedding_failure('ACS', '0 to 1')
         ans_vec = ans_vecs[0]
 
         acs_score = float(np.abs(np.clip(chunk_vecs @ ans_vec, -1.0, 1.0)).mean())
@@ -106,10 +108,10 @@ class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
         """
         if not (valid_texts(ret_docs, minimum=2) and valid_text(gen)):
             return Performance(unit='1 - angle variance', metric='ACSV', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(gen,), groups=(ret_docs,)))
         ans_vecs, chunk_vecs = embedding_groups(self.embedding_adapter, [gen], ret_docs, cosine=True)
         if ans_vecs.size == 0 or chunk_vecs.size == 0:  # embedding api failed
-            return Performance(unit="1 - angle variance", metric="ACSV", _eval=False)
+            return embedding_failure('ACSV', '1 - angle variance')
         ans_vec = ans_vecs[0]
         angles = np.arccos(np.clip(chunk_vecs @ ans_vec, -1.0, 1.0))
         angle_variance = np.var(angles)
@@ -166,19 +168,17 @@ class MutualInformation_KSG(BaseBuiltinMetric):
         """
         if not (valid_texts(ret_docs, minimum=2) and valid_text(generation) and valid_text(query)):
             return Performance(unit='nats', metric='MI_GC_KSG', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(generation, query), groups=(ret_docs,)))
         chunk_vecs, gen_vecs, query_vecs = embedding_groups(
             self.embedding_adapter, ret_docs, [generation], [query], cosine=True
         )
         if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
-            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False)
+            return embedding_failure('MI_GC_KSG', 'nats')
 
         n = len(chunk_vecs)
         # each point has n-1 neighbours, so k cannot exceed that. shrink k to whatever the
         # retrieved set allows rather than refusing to evaluate
         k_eff = min(self.k, n - 1)
-        if k_eff < 1:  # a single chunk has no neighbour to measure against
-            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False)
 
         gen_vec, query_vec = gen_vecs[0], query_vecs[0]
         # one paired sample per chunk: (how much the answer reflects it, how relevant it is)
@@ -211,10 +211,10 @@ class RetrievalDeviationfromAnswer(BaseBuiltinMetric):
         """
         if not (valid_texts(ret_docs) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='RDA', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(gen,), groups=(ret_docs,)))
         chunk_vecs, ans_vecs = embedding_groups(self.embedding_adapter, ret_docs, [gen], cosine=True)
         if chunk_vecs.size == 0 or ans_vecs.size == 0:  # embedding api failed
-            return Performance(unit="0 to 1", metric="RDA", _eval=False)
+            return embedding_failure('RDA', '0 to 1')
         # Centering cancels the same answer vector from every chunk difference.
         centered = chunk_vecs - chunk_vecs.mean(axis=0)
         dispersion = np.mean(np.einsum("ij,ij->i", centered, centered))
@@ -246,18 +246,16 @@ class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
         :returns: Adjusted similarity score emphasizing top-k retrieval relevance
         :rtype: Performance
         """
-        if not (valid_texts(ret_docs) and valid_text(gen) and valid_text(query)):
+        if not (valid_texts(ret_docs, minimum=2) and valid_text(gen) and valid_text(query)):
             return Performance(unit='heuristic score', metric='RMAS', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(gen, query), groups=(ret_docs,)))
         chunk_vecs, gen_vecs, query_vecs = embedding_groups(
             self.embedding_adapter, ret_docs, [gen], [query]
         )
         if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
-            return Performance(unit="heuristic score", metric="RMAS", _eval=False)
-        if len(chunk_vecs) < 2:  # top-k split needs at least two chunks to compare
-            return Performance(unit="heuristic score", metric="RMAS", _eval=False)
+            return embedding_failure('RMAS', 'heuristic score')
         if any(np.any(~np.any(group, axis=1)) for group in (chunk_vecs, gen_vecs, query_vecs)):
-            return Performance(unit="heuristic score", metric="RMAS", _eval=False)
+            return embedding_failure('RMAS', 'heuristic score')
         # One common scale preserves the relative lengths used by the centroids.
         chunk_vecs = chunk_vecs / np.max(np.abs(chunk_vecs))
         gen_vec = gen_vecs[0]

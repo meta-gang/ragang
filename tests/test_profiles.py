@@ -77,6 +77,7 @@ class WorkProfileTests(unittest.TestCase):
         self.assertEqual(other.snapshots["ret"][0].performances[0].score, 0)
         skipped = other.snapshots["output"][0].performances[0]
         self.assertFalse(skipped.did_eval)
+        self.assertEqual(skipped.failure['type'], 'insufficient_input')
         self.assertEqual(skipped.metric, "recovery_steps")
         self.assertEqual(skipped.unit, "binary")
         self.assertEqual(skipped.scope["criterion_id"], "recovery_steps")

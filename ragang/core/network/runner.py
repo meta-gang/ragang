@@ -6,7 +6,7 @@ import asyncio
 from typing import Dict, Tuple, List
 from pathlib import Path
 
-from ragang.core.utils.cli import get_history, history_path, update_history, read_queries
+from ragang.core.utils.cli import get_history, history_path, history_revision, update_history, read_queries, run_started_at
 from ragang.evaluator import safe_failure
 from ragang.core.network.request_context import (
     current_request, RequestContext, EXECUTION_TOPICS, supplied_request_id, validate_request_id,
@@ -432,7 +432,8 @@ class Runner:
         try:
             async with self._history_read_lock:
                 history = await asyncio.to_thread(get_history, self.flow_id, project_root=self.history_root)
-                await self.handler.broadcast("history", {"ts": _ts_str(), "history": history})
+                starts = {key: started for key, states in history.items() if (started := run_started_at(states))}
+                await self.handler.broadcast("history", {"ts": _ts_str(), "history": history, "run_started_at": starts})
         except Exception as e:
             failure = safe_failure(e)
             print(f"[Backend] Error in _start_react: {failure['type']}: {failure['message']}")
@@ -441,14 +442,10 @@ class Runner:
 
     async def follow_history(self):
         path = history_path(self.flow_id, self.history_root)
-        previous = None
+        previous = object()
         while True:
             if self.handler.subscribers.get("history"):
-                try:
-                    info = path.stat()
-                    revision = (info.st_ino, info.st_mtime_ns, info.st_size)
-                except FileNotFoundError:
-                    revision = ()
+                revision = history_revision(path)
                 if revision != previous:
                     await self._start_react({}, None)
                     previous = revision

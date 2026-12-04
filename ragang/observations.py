@@ -12,7 +12,7 @@ import time
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.packet import Packet
 from ragang.core.bases.datas.state import State
-from ragang.core.utils.cli import file_lock, get_history, history_path, update_history
+from ragang.core.utils.cli import file_lock, get_history, history_path, history_revision, update_history
 from ragang.diagnostics import diagnose_state
 from ragang.evaluator import attach_evaluator_context, evaluator_provenance, unscored_metric
 
@@ -96,8 +96,19 @@ def append_observation(path: str | Path, *, request_id: str, release: str, query
     line = (json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     path = Path(path)
     with file_lock(path.with_name(path.name + ".lock")):
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "ab") as output:
+        flags = os.O_CREAT | os.O_APPEND
+        try:
+            fd = os.open(path, os.O_RDWR | flags, 0o600)
+            mode = "a+b"
+        except PermissionError:
+            # An append-only producer can still write a regular newline-terminated feed.
+            fd = os.open(path, os.O_WRONLY | flags, 0o600)
+            mode = "ab"
+        with os.fdopen(fd, mode) as output:
+            if output.readable() and output.tell():
+                output.seek(-1, os.SEEK_END)
+                if output.read(1) != b"\n":
+                    line = b"\n" + line
             output.write(line)
 
 
@@ -109,8 +120,10 @@ class ObservationEvaluator:
     def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path):
         self.flow_id = flow_id
         self.project_root = Path(project_root)
-        history = history_path(flow_id, self.project_root)
-        self.lock = history.parent / ".observers" / (history.name + ".lock")
+        self._history_path = history_path(flow_id, self.project_root)
+        self.lock = self._history_path.parent / ".observers" / (self._history_path.name + ".lock")
+        self._revision = None
+        self._recorded = {}
         self.metrics = list(metrics)
         if not self.metrics or any(not isinstance(metric, BaseMetric) or not metric.param_refs for metric in self.metrics):
             raise ValueError("Supply metrics with explicit observed.* or checks.* inputs")
@@ -129,13 +142,21 @@ class ObservationEvaluator:
         # Coordinate independent consumers and restarts before invoking a potentially paid judge.
         # Ordinary flow writers retain their separate short-lived atomic history lock.
         with file_lock(self.lock):
-            history = get_history(self.flow_id, project_root=self.project_root)
-            for states in history.values():
-                prior = states.get(request_id)
-                if prior and prior.get("run_metadata", {}).get("run_id") == run_id:
-                    if prior["run_metadata"].get("observation_digest") != digest:
-                        raise ObservationError("Conflicting request ID within this release and evaluator configuration")
-                    return False
+            revision = history_revision(self._history_path)
+            if revision != self._revision:
+                recorded = {}
+                for states in get_history(self.flow_id, project_root=self.project_root).values():
+                    for qid, state in states.items():
+                        metadata = state.get("run_metadata") if isinstance(state, dict) else None
+                        if isinstance(metadata, dict) and metadata.get("source") == "external_observation":
+                            recorded[metadata.get("run_id"), qid] = metadata.get("observation_digest")
+                self._recorded = recorded
+                self._revision = revision
+            key = (run_id, request_id)
+            if key in self._recorded:
+                if self._recorded[key] != digest:
+                    raise ObservationError("Conflicting request ID within this release and evaluator configuration")
+                return False
             state = self._evaluate(row)
             ts = datetime.fromisoformat(row["observed_at"]).timestamp() if "observed_at" in row else time.time()
             state.run_metadata = {"source": "external_observation", "release": row["release"], "run_id": run_id,

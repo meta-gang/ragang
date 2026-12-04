@@ -132,6 +132,31 @@ class ExternalObservationTests(unittest.TestCase):
             self.assertEqual(next(stream), (2, b'last line\n'))
             self.assertEqual(next(stream), (1, b'new file\n'))
 
+    def test_capture_separates_new_events_from_a_missing_newline_or_partial_record(self):
+        path = self.root / 'capture.jsonl'
+        for tail in (json.dumps(EVENTS[0]).encode(), b'{"partial":'):
+            path.write_bytes(tail)
+            append_observation(path, **EVENTS[1])
+            lines = path.read_bytes().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertEqual(lines[0], tail)
+            self.assertEqual(json.loads(lines[1])['request_id'], EVENTS[1]['request_id'])
+
+    def test_replay_reads_one_history_snapshot_and_observes_other_writers_and_removal(self):
+        for event in EVENTS:
+            self.worker.record(event)
+        restarted = ObservationEvaluator('support', _load_metrics(DEMO / 'metrics.py'), project_root=self.root)
+        with patch('ragang.observations.get_history', wraps=get_history) as read:
+            self.assertEqual([restarted.record(event) for event in EVENTS], [False] * len(EVENTS))
+            self.assertEqual(read.call_count, 1)
+        extra = dict(EVENTS[0], request_id='other-writer')
+        self.assertTrue(self.worker.record(extra))
+        with patch('ragang.observations.get_history', wraps=get_history) as read:
+            self.assertFalse(restarted.record(extra))
+            self.assertEqual(read.call_count, 1)
+        (self.root / 'history' / 'support.json').unlink()
+        self.assertTrue(restarted.record(EVENTS[0]))
+
 
 class LiveObservationTests(unittest.IsolatedAsyncioTestCase):
     async def test_consumer_persists_with_dashboard_closed_then_refreshes_a_subscribed_client(self):
@@ -158,6 +183,8 @@ class LiveObservationTests(unittest.IsolatedAsyncioTestCase):
                     await client.send(json.dumps({'topic': 'start!'}))
                     first = json.loads(await asyncio.wait_for(client.recv(), 5))
                     self.assertEqual(len(first['history']), 1)
+                    key = next(iter(first['history']))
+                    self.assertEqual(first['run_started_at'][key], first['history'][key]['r-001']['run_metadata']['started_at'])
                     append_observation(path, **EVENTS[1])
                     async with asyncio.timeout(8):
                         while True:

@@ -33,3 +33,7 @@ class UnlinkedModuleException(Exception):
 class ModuleOutputException(Exception):
     def __init__(self, msg: str):
         super().__init__(msg)
+
+
+class MissingMetricInput(ModuleOutputException):
+    """An executed module did not supply a value referenced by a metric."""

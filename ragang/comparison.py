@@ -48,7 +48,7 @@ def _iter_performances(state: dict):
 def _valid_score(performance: dict) -> float | None:
     did_eval = _field(performance, "did_eval", "_Performance__did_eval", False)
     score = _field(performance, "score", "_Performance__score")
-    if (performance_metadata_error(performance) is None
+    if (performance_metadata_error(performance) is None and not _field(performance, "failure", "_Performance__failure")
             and did_eval is True and valid_score_value(score)):
         return float(score)
     return None

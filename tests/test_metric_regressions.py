@@ -51,12 +51,22 @@ class MetricRegressionTests(unittest.TestCase):
         ).evaluate("query", [])
 
         self.assertFalse(result.did_eval)
+        self.assertEqual(result.failure["type"], "insufficient_input")
 
     def test_invalid_ranking_is_not_fabricated_as_zero(self):
         metric = RankingConsistencyKendallTau(["first.ranking", "second.ranking"])
 
-        self.assertFalse(metric.evaluate([1], [1]).did_eval)
-        self.assertFalse(metric.evaluate([1, 1], [1, 1]).did_eval)
+        for left, right, reason in [
+            ([1], [1], "insufficient_input"),
+            ([1, 1], [1, 1], "degenerate_samples"),
+            ([1, 2], [1], "invalid_metric_input"),
+            ([1, 2], ["1", "2"], "invalid_metric_input"),
+        ]:
+            with self.subTest(left=left, right=right):
+                result = metric.evaluate(left, right)
+                self.assertFalse(result.did_eval)
+                self.assertIsNone(result.score)
+                self.assertEqual(result.failure["type"], reason)
 
     def test_consistency_calculation_failure_is_not_fabricated_as_zero(self):
         class RaisingEmbeddingAdapter:
@@ -107,6 +117,7 @@ class MetricRegressionTests(unittest.TestCase):
             ).evaluate("query", "answer"),
         ]
         self.assertTrue(all(not result.did_eval for result in results))
+        self.assertEqual({result.failure["type"] for result in results}, {"invalid_embedding_result"})
         self.assertTrue(all(result.metric != "Accuracy" for result in results))
         self.assertTrue(all(result.unit for result in results))
 
@@ -191,6 +202,7 @@ class MetricRegressionTests(unittest.TestCase):
             ).evaluate(["doc"], "answer"),
         ]
         self.assertTrue(all(not result.did_eval for result in results))
+        self.assertEqual({r.failure['type'] for r in results}, {'invalid_judge_output', 'judge_adapter_error'})
         self.assertTrue(all(result.metric != "Accuracy" for result in results))
         self.assertTrue(all(result.unit for result in results))
 

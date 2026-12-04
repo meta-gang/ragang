@@ -36,7 +36,9 @@
 
 """
 
-from ragang.metrics.builtin._validation import judge_text, valid_text, valid_texts
+from ragang.metrics.builtin._validation import (
+    judge_failure, judge_text, text_input_failure, valid_text, valid_texts,
+)
 
 from typing import List
 
@@ -104,21 +106,21 @@ class RandomDocumentInjectionEffect(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(retrieved_documents) and valid_texts(ground_truth)):
             return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False,
-                               failure={"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."})
+                               failure=text_input_failure(texts=(query,), groups=(retrieved_documents, ground_truth)))
         original_precision = self.precision_calculator.evaluate(retrieved_documents, ground_truth)
         if not original_precision.did_eval:
-            return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False)
+            return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False, failure=original_precision.failure)
 
         prompt = "Based on the user's query below, write a short, plausible-looking document that uses similar keywords but does NOT contain the real answer. Respond only with the document text."
         text = judge_text(self.llm_adapter, prompt, query)
 
         if text is None:
-            return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False)
+            return judge_failure('Random Doc Injection Effect', 'precision_drop')
 
         injected_docs = [*retrieved_documents, text.strip()]
         injected_precision = self.precision_calculator.evaluate(injected_docs, ground_truth)
         if not injected_precision.did_eval:
-            return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False)
+            return Performance(unit='precision_drop', metric='Random Doc Injection Effect', _eval=False, failure=injected_precision.failure)
 
         effect = original_precision.score - injected_precision.score
         return Performance(score=effect, unit='precision_drop', metric='Random Doc Injection Effect')

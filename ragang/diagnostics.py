@@ -150,8 +150,9 @@ def diagnose_state(state: Any) -> dict:
     for stage, module_name, performances in performance_groups:
         for performance in performances:
             raw_score = _field(performance, "score", "_Performance__score")
+            failure = _field(performance, "failure", "_Performance__failure", None)
             metadata_error = performance_metadata_error(performance)
-            did_eval = (metadata_error is None
+            did_eval = (metadata_error is None and not failure
                         and _field(performance, "did_eval", "_Performance__did_eval", False) is True
                         and valid_score_value(raw_score))
             metric = _field(performance, "metric", "_Performance__metric")
@@ -161,7 +162,6 @@ def diagnose_state(state: Any) -> dict:
                 evaluated += 1
                 continue
             not_evaluated += 1
-            failure = _field(performance, "failure", "_Performance__failure", None)
             if not isinstance(failure, dict):
                 failure = {}
             failure_type = failure.get("type", "not_evaluated")
