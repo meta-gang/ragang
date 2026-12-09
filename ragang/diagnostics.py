@@ -132,6 +132,7 @@ def diagnose_state(state: Any) -> dict:
         })
 
     performance_groups = []
+    selective_signals = {"context_sufficiency": {}, "answer_abstention": {}}
     for module_name, snapshots in (payload.get("snapshots") or {}).items():
         for execution_index, snapshot in enumerate(snapshots or []):
             data = snapshot.get("data") or {}
@@ -160,6 +161,11 @@ def diagnose_state(state: Any) -> dict:
                 metric = "Invalid metric identity"
             if did_eval:
                 evaluated += 1
+                scope = _field(performance, "scope", "_Performance__scope", {}) or {}
+                signal = scope.get("signal") if isinstance(scope, dict) else None
+                if signal in selective_signals and raw_score in (0, 1):
+                    # Later executions of the same module replace earlier ones.
+                    selective_signals[signal][(stage, module_name)] = raw_score
                 continue
             not_evaluated += 1
             if not isinstance(failure, dict):
@@ -191,6 +197,28 @@ def diagnose_state(state: Any) -> dict:
             "confidence_basis": "heuristic_rule_not_calibrated_probability",
             "based_on": ["retrieval.latest_answer_ancestry_empty", "state.gen_present"],
             "next_action": "답변가능성/안전 거절 동작과 검색 설정을 확인하세요.",
+        })
+    sufficiency = set(selective_signals["context_sufficiency"].values())
+    abstention = set(selective_signals["answer_abstention"].values())
+    if sufficiency == {0} and abstention == {0}:
+        inferences.append({
+            "code": "answered_with_insufficient_context",
+            "possible_cause": "판정자가 검색 문맥이 불충분하다고 본 질문에 최종 답변이 회피 없이 답했습니다. "
+                              "모델 내부 지식에 의존했거나 환각했을 수 있습니다.",
+            "confidence": "low",
+            "confidence_basis": "llm_judge_signals_not_calibrated_probability",
+            "based_on": ["metric.context_sufficiency=0", "metric.answer_abstention=0"],
+            "next_action": "검색 범위(top-k, 쿼리 재작성)를 넓히거나, 근거가 부족할 때 답변을 유보하도록 "
+                           "생성 프롬프트를 조정한 뒤 faithfulness 지표와 함께 재평가하세요.",
+        })
+    elif sufficiency == {1} and abstention == {1}:
+        inferences.append({
+            "code": "abstained_despite_sufficient_context",
+            "possible_cause": "판정자가 충분하다고 본 문맥이 있었는데도 최종 답변이 답변을 유보했습니다.",
+            "confidence": "low",
+            "confidence_basis": "llm_judge_signals_not_calibrated_probability",
+            "based_on": ["metric.context_sufficiency=1", "metric.answer_abstention=1"],
+            "next_action": "생성 프롬프트의 거절 조건, 문맥 길이 제한(잘림), 문서 순서를 확인하세요.",
         })
     if missing_evaluation_input:
         inferences.append({

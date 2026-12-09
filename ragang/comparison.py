@@ -30,6 +30,47 @@ def _paired_delta(before, after):
         return None
 
 
+BOOTSTRAP_RESAMPLES = 2000
+BOOTSTRAP_SEED = 0
+BOOTSTRAP_MIN_SAMPLES = 5
+
+
+def _paired_uncertainty(before, after) -> dict:
+    """Direction-agnostic sign counts and a seeded paired-bootstrap interval.
+
+    The percentile interval resamples paired query differences, so it reflects
+    question-sampling variability only. It does not include judge randomness,
+    clustered queries, or multiple-comparison correction.
+    """
+    differences = [b - a for a, b in zip(before, after)]
+    counts = {
+        "candidate_higher": sum(d > 0 for d in differences),
+        "candidate_lower": sum(d < 0 for d in differences),
+        "equal": sum(d == 0 for d in differences),
+    }
+    bootstrap = {"method": "paired_percentile_bootstrap", "confidence": 0.95,
+                 "resamples": BOOTSTRAP_RESAMPLES, "seed": BOOTSTRAP_SEED,
+                 "interval": None, "excludes_zero": None}
+    if len(differences) < BOOTSTRAP_MIN_SAMPLES:
+        bootstrap["note"] = f"requires_at_least_{BOOTSTRAP_MIN_SAMPLES}_paired_samples"
+    elif not all(map(math.isfinite, differences)):
+        bootstrap["note"] = "numeric_range_exceeded"
+    else:
+        import numpy as np
+
+        values = np.asarray(differences, dtype=float)
+        rng = np.random.default_rng(BOOTSTRAP_SEED)
+        indices = rng.integers(0, len(values), size=(BOOTSTRAP_RESAMPLES, len(values)))
+        means = values[indices].mean(axis=1)
+        low, high = (float(x) for x in np.percentile(means, [2.5, 97.5]))
+        if math.isfinite(low) and math.isfinite(high):
+            bootstrap["interval"] = [round(low, 6), round(high, 6)]
+            bootstrap["excludes_zero"] = low > 0 or high < 0
+        else:
+            bootstrap["note"] = "numeric_range_exceeded"
+    return {"difference_counts": counts, "bootstrap": bootstrap}
+
+
 def _field(performance: dict, public: str, private: str, default=None):
     return performance.get(public, performance.get(private, default))
 
@@ -302,7 +343,9 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
                        "baseline_mean": _score_mean(paired_before) if comparable else None,
                        "candidate_mean": _score_mean(paired_after) if comparable else None,
                        "coverage": count / len(pairs) if pairs else None,
-                       "aggregation_unit": "query_final_execution"},
+                       "aggregation_unit": "query_final_execution",
+                       **(_paired_uncertainty(paired_before, paired_after) if comparable else
+                          {"difference_counts": None, "bootstrap": None})},
             "comparable": comparable, "evaluator_verified": comparable and not legacy,
             "comparison_notes": reasons,
         })

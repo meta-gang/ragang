@@ -82,6 +82,17 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
             f"(차이 {metric['delta']:+g} {metric['unit']}; "
             f"공통 유효 표본 {paired['evaluated']}개)"
         )
+        counts = paired.get('difference_counts')
+        if counts:
+            print(f"    질문별: 비교 실행이 높음 {counts['candidate_higher']} · 낮음 {counts['candidate_lower']}"
+                  f" · 같음 {counts['equal']}")
+        bootstrap = paired.get('bootstrap') or {}
+        interval = bootstrap.get('interval')
+        if interval:
+            verdict = "0을 포함하지 않음" if bootstrap.get('excludes_zero') else "0을 포함함(차이 불확실)"
+            print(f"    차이의 95% paired bootstrap 구간: [{interval[0]:+g}, {interval[1]:+g}] {verdict}")
+        elif bootstrap.get('note'):
+            print("    표본이 적어 bootstrap 구간을 계산하지 않았습니다.")
     for warning in report["warnings"]:
         print(f"확인: {warning.replace('configuration fingerprint', '설정 정보')}")
     print('원본 실행 ID와 설정 정보는 --json에서 확인할 수 있습니다.')

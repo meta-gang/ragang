@@ -76,3 +76,32 @@ def judge_text(adapter, prompt, query):
     if isinstance(response, dict) and "error" not in response and valid_text(response.get("text")):
         return response["text"]
     return None
+
+
+def judge_json_object(text, required_bool: str):
+    """Parse one complete JSON object (optionally fenced) with a boolean field.
+
+    Returns ``(verdict, reason)`` or ``None`` when the response is malformed.
+    Partial extraction from surrounding prose is intentionally not attempted.
+    """
+    import json
+    import re
+
+    if not valid_text(text):
+        return None
+    payload = text.strip()
+    if payload.startswith("```"):
+        match = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", payload)
+        if not match:
+            return None
+        payload = match.group(1)
+    try:
+        value = json.loads(payload)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(value, dict) or type(value.get(required_bool)) is not bool:
+        return None
+    reason = value.get("reason")
+    if reason is not None and not valid_text(reason):
+        return None
+    return value[required_bool], (reason.strip()[:500] if reason else None)

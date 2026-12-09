@@ -14,8 +14,10 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 
 | Class | 목적·계산 | 입력 → 출력/방향 | 한계 | 미평가 조건 |
 | --- | --- | --- | --- | --- |
-| `KeywordMatchingMetric` | 문서 token 중 query token과 같은 비율을 문서별 계산 후 평균 | `query, ret_docs` → `%`, ↑ | 단순 공백 token, 의미/동의어 무시 | 문서 없음 |
-| `JaccardSimilarityMetric` | 각 문서에서 `|Q∩D| / |Q∪D|` 평균 ×100 | `query, ret_docs` → `%`, ↑ | 순서·빈도·의미 무시 | 문서 없음 |
+| `KeywordMatchingMetric` *(v2)* | 문서 내용어 중 query 내용어와 같은 비율을 문서별 계산 후 평균. `TextAnalyzer`로 조사·어미 분리, 불용어 제거 | `query, ret_docs` → `%`, ↑ | 의미/동의어 무시; 분석기 backend에 따라 값이 달라짐 | 문서 없음, 분석 후 query/모든 문서에 내용어 없음 |
+| `JaccardSimilarityMetric` *(v2)* | 각 문서에서 내용어 집합 `|Q∩D| / |Q∪D|` 평균 ×100 | `query, ret_docs` → `%`, ↑ | 순서·빈도·의미 무시 | 문서 없음, 분석 후 내용어 없음 |
+| `QueryTermCoverageMetric` | 검색 결과 전체가 query 내용어를 포함한 비율 `|Q∩(∪D)|/|Q|` ×100. scope에 단일 문서 최대 커버리지 | `query, ret_docs` → `%`, ↑ | 어휘 포함은 관련성·답변 가능성을 보장하지 않음; 고유명사·숫자 누락 진단용 | 문서 없음, 분석 후 query 내용어 없음 |
+| `ContextSufficiencyMetric` *(LLM judge)* | 검색 문맥만으로 확정적 답변이 가능한지 판정(Joren et al., ICLR 2025). 1=충분, 0=불충분 | `query, ret_docs` → `binary`, ↑ | 충분성 ≠ 사실성: 그럴듯한 오도 문맥도 충분으로 판정될 수 있음. 기본 10문서·문서당 4000자 | API 실패, JSON/boolean 외 응답 |
 | `CosineSimilarityMetric` | Query embedding과 각 document embedding cosine 평균 | `query, ret_docs` → `-1 to 1`, ↑ | Embedding model/언어에 민감 | 문서 없음, embedding 실패 |
 | `EuclideanDistanceMetric` | Query-document embedding L2 거리 평균 | `query, ret_docs` → `distance`, ↓ | Scale/dimension/model 간 비교 불가 | 문서 없음, embedding 실패 |
 | `ManhattanDistanceMetric` | Query-document embedding L1 거리 평균 | `query, ret_docs` → `distance`, ↓ | Embedding 차원/scale에 강하게 의존 | 문서 없음, embedding 실패 |
@@ -58,6 +60,7 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 | `e2eCovarianceConsistencyMetric` | Query와 각 generation cosine의 population variance | `query, gens[]` → variance, ↓ consistency spread | 이름은 covariance지만 구현은 variance; 여러 답변을 담은 module output을 명시적으로 연결해야 함 | Generation 2개 미만, embedding/calculation 실패 |
 | `E2ESYNRelevancyMetric` | LLM이 query intention과 answer relevance를 Y/N 판정 | `query, gen` → 1/0, ↑ | Prompt가 correctness를 의도적으로 제외; judge generosity/calibration 문제 | API 실패, Y/N 외 응답 |
 | `E2EScoringRelevancyMetric` | LLM 0/1/2 relevance rubric을 2로 나눔 | `query, gen` → `[0,1]`, ↑ | 3단계 ordinal judge; correctness를 평가하지 않음 | API 실패, 0/1/2 외 또는 parse 실패 |
+| `AnswerAbstentionMetric` *(LLM judge)* | 최종 답변이 거절·“모름”·근거 없음 안내·되묻기만 하는지 판정. 1=회피, 0=답변 시도 | `query, gen` → `binary`, 방향 없음 | 정답 여부를 판정하지 않음. `ContextSufficiencyMetric`과 함께 해석 | API 실패, JSON/boolean 외 응답 |
 | `E2EQGenRelevancyMetric` | Answer에서 예상 질문들을 생성하고 원 query와 embedding cosine 평균 | `query, gen` → cosine 기반 점수, ↑ | Generated question 품질과 embedding model에 동시에 의존 | LLM/parse/embedding 실패, 생성 질문 없음 |
 
 ## 신뢰도 보고 규칙
@@ -156,3 +159,53 @@ None이어야 합니다. 메타데이터에는 유한한 JSON 기본형만 허�
 - KSG는 한쪽 cosine 표본이 상수이면 추정하지 않습니다. 레거시 claim 판정기는 중복되거나
   번호가 누락된 claim 목록을 미평가로 처리합니다. 진단은 입력 부족과 기타 평가 실패를
   구분하고, 깊은 반복 실행에서도 기록한 경로를 순회합니다.
+
+
+### 2026-12 변경: 형태소 기반 어휘 지표, 선택적 생성 신호, 비교 불확실성
+
+**어휘 지표 버전 2.** `KeywordMatchingMetric`, `JaccardSimilarityMetric`, token 모드의
+`PrecisionMetric`은 `str.split()` 대신 `ragang.metrics.builtin.text_analysis.TextAnalyzer`를
+사용합니다. 공백 분리에서는 `환불은`과 `환불`이 다른 token이어서 한국어 질의의 일치가
+과소평가되었습니다.
+
+| `tokenizer` | 동작 |
+| --- | --- |
+| `"auto"` (기본) | `kiwipiepy`가 설치되어 있으면 `kiwi`, 아니면 `regex` |
+| `"kiwi"` | Kiwi 형태소 분석 후 내용 형태소(NNG·NNP·NR·SN·SL·SH·XR·VV·VA)만 사용. `pip install "ragang[ko]"` 필요 |
+| `"regex"` | NFKC 정규화·소문자화, 유니코드 단어 추출, 한글 조사·어미 접미사 휴리스틱 제거. 의존성 없음 |
+| `"whitespace"` | 버전 1의 `str.split()` 계산 그대로(불용어 제거 없음) |
+
+- 기본 한국어·영어 불용어를 제거합니다. `stopwords=False`로 끄거나, `stopwords=[...]`로
+  교체하거나, `extra_stopwords=[...]`로 도메인 불용어를 추가할 수 있습니다.
+- 실제 사용한 backend와 불용어 정책은 `lexical_analyzer`(예: `kiwi/default-stopwords/v1`)로
+  `Performance.scope`와 평가자 provenance에 기록됩니다. `auto`가 환경마다 다른 backend로
+  해석되어도 평가자 fingerprint가 달라지므로 `compare_runs`는 두 결과를 같은 평가자로
+  비교하지 않습니다.
+- 버전 2에서는 분석 후 query 또는 모든 문서에 내용어가 남지 않으면 `insufficient_input`
+  미평가입니다. 버전 1은 이 경우 0을 반환했습니다. 버전 1과 2의 점수는 직접 비교하지 마세요.
+- `regex` backend의 접미사 제거는 휴리스틱입니다. 한 음절 조사는 세 음절 이상의 token에서만
+  떼어 `사과`, `나이` 같은 명사를 보호하므로 `곳은` 같은 짧은 어절은 남을 수 있습니다.
+  한국어 문서에는 `kiwi`를 권장합니다.
+
+**선택적 생성(selective generation) 신호.** `ContextSufficiencyMetric`(검색 단계)과
+`AnswerAbstentionMetric`(E2E)의 결과는 `scope.signal`로 식별됩니다. 진단은 같은 질문에서
+각 모듈의 마지막 유효 판정을 사용해 두 가지 추론을 추가합니다.
+
+| 문맥 충분성 | 답변 회피 | 진단 추론 |
+| --- | --- | --- |
+| 모두 0 | 0 | `answered_with_insufficient_context` — 근거 부족 상태의 답변(환각 위험) |
+| 모두 1 | 1 | `abstained_despite_sufficient_context` — 과잉 회피 |
+| 그 외 | | 추론 없음 |
+
+두 신호 모두 LLM 판정자의 주장이므로 confidence는 `low`이며 보정된 확률이 아닙니다.
+충분성 판정은 문맥의 사실성을 검증하지 않습니다(GRAB-RAG, IJCNLP-AACL 2026). 오도 문맥
+위험은 faithfulness 지표와 counterfactual `conflict` probe로 따로 확인하세요.
+
+**비교 불확실성.** `compare_runs`의 각 비교 가능 지표 `paired`에 다음이 추가됩니다.
+
+- `difference_counts`: 질문별 차이가 양수·음수·0인 개수(`candidate_higher`,
+  `candidate_lower`, `equal`). 방향 해석은 지표별로 합니다.
+- `bootstrap`: 질문 단위 paired 차이의 95% percentile bootstrap 구간(재표본 2000회,
+  seed 0으로 결정적). 공통 유효 표본이 5개 미만이면 `interval=null`과 `note`를 기록합니다.
+  이 구간은 질문 표본 변동만 반영하며 판정자 무작위성, 질문 군집 구조, 다중 비교 보정을
+  포함하지 않습니다. `excludes_zero=true`도 인과적 개선의 증거가 아닙니다.

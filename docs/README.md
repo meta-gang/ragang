@@ -14,6 +14,7 @@ Welcome to the comprehensive documentation repository for **RAGANG** (*Ground-Tr
 - [Evaluation Contract](evaluation/EVALUATION.md) — Formal definitions of `Evaluated`, `Not Evaluated`, and `Invalid` states; safe evaluator provenance.
 - [Metric Catalog](evaluation/metrics.md) — Built-in retriever, generator, and end-to-end metrics, parameters, and interpretation constraints.
 - [Counterfactual Evaluation Guide](evaluation/counterfactual.md) — Deterministic context perturbation probes (distractor, conflict, noise, dropout, shuffle).
+- [2026-12 고도화: 조사·결정·대시보드 설계](development/MODERNIZATION_2026_12.md) — 형태소 기반 어휘 지표, 문맥 충분성·답변 회피, 비교 불확실성.
 - [Research Alignment](evaluation/research-alignment.md) — Gold-free evaluation paradigms, academic citations, and grounding principles.
 
 ---

@@ -49,6 +49,7 @@ from scipy.stats import kendalltau
 # --- 공통 기반 클래스 및 어댑터 import ---
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 from ragang.adapters.llm_adapter import BaseLLMAdapter
+from ragang.metrics.builtin.text_analysis import TextAnalyzer
 
 
 def _mean_embedding_distance(query, docs, metric, *, manhattan=False):
@@ -81,12 +82,52 @@ class BaseBuiltinMetric(BaseMetric):
         self.embedding_adapter = embedding_adapter
 
 
-class KeywordMatchingMetric(BaseBuiltinMetric):
+class _LexicalMetric(BaseBuiltinMetric):
+    """Shared analyzer setup for token-based retrieval metrics.
+
+    ``tokenizer`` selects the :class:`TextAnalyzer` backend. The resolved
+    backend and stopword policy are stored in ``self.lexical_analyzer`` so they become
+    part of the evaluator provenance and fingerprint.
+    """
+
+    metric_version = "2"
+
+    def __init__(self, param_src: list[str], llm_adapter: BaseLLMAdapter = None,
+                 embedding_adapter: BaseEmbeddingAdapter = None, tokenizer: str = "auto",
+                 stopwords=True, extra_stopwords=()):
+        super().__init__(param_src, llm_adapter, embedding_adapter)
+        self._analyzer = TextAnalyzer(tokenizer, stopwords=stopwords, extra_stopwords=extra_stopwords)
+        self.lexical_analyzer = self._analyzer.describe()
+        if self._analyzer.resolved_backend == "whitespace":
+            # Legacy whitespace mode keeps the version-1 calculation.
+            self.metric_version = "1"
+
+    def _result(self, score=None, *, scope=None, failure=None):
+        legacy = self.metric_version == "1"
+        if failure is not None:
+            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False, failure=failure,
+                               scope=scope, direction=None if legacy else "higher",
+                               metric_version=None if legacy else self.metric_version)
+        return Performance(score=score, unit=self.result_unit, metric=self.result_name, scope=scope,
+                           direction=None if legacy else "higher",
+                           metric_version=None if legacy else self.metric_version)
+
+    def _no_terms(self, scope):
+        return self._result(scope=scope, failure={
+            "type": "insufficient_input",
+            "message": "No content terms remained after tokenization and stopword removal."})
+
+
+class KeywordMatchingMetric(_LexicalMetric):
     """쿼리와 문서 간의 키워드 매칭 비율을 평가합니다.
 
-    쿼리 토큰이 각 문서 텍스트의 토큰들과 얼마나 일치하는지 계산하고
-    그 평균을 백분율로 반환합니다.
+    각 문서의 내용어(content term) 중 쿼리 내용어와 일치하는 비율을 문서별로 계산하고
+    그 평균을 백분율로 반환합니다. 버전 2부터는 ``TextAnalyzer``로 조사·어미를 분리하고
+    불용어를 제거한 뒤 비교합니다. ``tokenizer="whitespace"``는 버전 1 계산을 유지합니다.
     """
+
+    result_name = "Keyword Matching Metric"
+    result_unit = "%"
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
         """
@@ -100,28 +141,30 @@ class KeywordMatchingMetric(BaseBuiltinMetric):
         :rtype: Performance
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
-            return Performance(unit='%', metric='Keyword Matching Metric', _eval=False,
-                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
+            return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
-        tokenized_query = set(query.split())
+        query_terms = self._analyzer.terms(query)
+        scope = {"lexical_analyzer": self.lexical_analyzer, "query_terms": len(query_terms),
+                 "documents_total": len(ret_docs)}
+        if not query_terms:
+            return self._no_terms(scope)
         scores = []
         for doc in ret_docs:
-            tokenized_doc = doc.split()
-            if not tokenized_doc:
+            doc_tokens = self._analyzer.tokens(doc)
+            if not doc_tokens:
                 continue
+            matched_tokens = sum(1 for token in doc_tokens if token in query_terms)
+            scores.append(matched_tokens / len(doc_tokens))
+        scope["documents_evaluated"] = len(scores)
+        if not scores:
+            return self._no_terms(scope)
+        return self._result(float(np.mean(scores) * 100), scope=scope)
 
-            matched_tokens = sum(1 for token in tokenized_doc if token in tokenized_query)
-            score_per_doc = matched_tokens / len(tokenized_doc)
-            scores.append(score_per_doc)
 
-        avg_score = np.mean(scores) * 100 if scores else 0.0
-        return Performance(score=avg_score, unit='%', metric='Keyword Matching Metric')
-
-
-class JaccardSimilarityMetric(BaseBuiltinMetric):
+class JaccardSimilarityMetric(_LexicalMetric):
     """쿼리와 문서 간의 Jaccard 유사도를 평가합니다.
 
-    쿼리와 문서 텍스트를 토큰 집합으로 보고, (쿼리와 텍스트의 교집합 토큰 수 / 쿼리와 텍스트의 합집합 토큰 수)를 계산합니다.
+    쿼리와 문서 텍스트를 내용어 집합으로 보고 ``|Q∩D| / |Q∪D|``를 계산합니다.
     검색된 모든 문서에 대한 평균 Jaccard 유사도를 백분율로 반환합니다.
     """
 
@@ -140,23 +183,54 @@ class JaccardSimilarityMetric(BaseBuiltinMetric):
         :rtype: Performance
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
-            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False,
-                               failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
+            return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
-        tokenized_query = set(query.split())
+        query_terms = self._analyzer.terms(query)
+        scope = {"lexical_analyzer": self.lexical_analyzer, "query_terms": len(query_terms),
+                 "documents_total": len(ret_docs)}
+        if not query_terms:
+            return self._no_terms(scope)
         scores = []
         for doc in ret_docs:
-            tokenized_doc = set(doc.split())
-            if not tokenized_doc:
+            doc_terms = self._analyzer.terms(doc)
+            if not doc_terms:
                 continue
+            scores.append(len(query_terms & doc_terms) / len(query_terms | doc_terms))
+        scope["documents_evaluated"] = len(scores)
+        if not scores:
+            return self._no_terms(scope)
+        return self._result(float(np.mean(scores) * 100), scope=scope)
 
-            intersection = tokenized_query.intersection(tokenized_doc)
-            union = tokenized_query.union(tokenized_doc)
-            score_per_doc = len(intersection) / len(union) if union else 0.0
-            scores.append(score_per_doc)
 
-        avg_score = np.mean(scores) * 100 if scores else 0.0
-        return Performance(score=avg_score, unit=self.result_unit, metric=self.result_name)
+class QueryTermCoverageMetric(_LexicalMetric):
+    """검색 결과 전체가 쿼리의 내용어를 얼마나 포함하는지(어휘 재현율) 평가합니다.
+
+    ``|Q ∩ (D_1 ∪ ... ∪ D_k)| / |Q|``를 백분율로 반환합니다. 고유명사·숫자·제품명처럼
+    임베딩 검색이 놓치기 쉬운 쿼리 조건이 검색 결과 어딘가에 나타나는지 확인하는
+    gold-free 진단 신호입니다. Keyword Matching(문서 안에서 쿼리 용어의 밀도)과 달리
+    쿼리 쪽 재현율을 측정합니다. 어휘 포함은 의미적 관련성이나 답변 가능성을 보장하지 않습니다.
+    ``scope``에는 쿼리 용어 수, 포함된 용어 수, 단일 문서 최대 커버리지가 기록되며
+    쿼리 용어 자체는 기록하지 않습니다.
+    """
+
+    result_name = "Query Term Coverage"
+    result_unit = "%"
+
+    def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
+        if not (valid_text(query) and valid_texts(ret_docs)):
+            return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
+        query_terms = self._analyzer.terms(query)
+        scope = {"lexical_analyzer": self.lexical_analyzer, "query_terms": len(query_terms),
+                 "documents_total": len(ret_docs)}
+        if not query_terms:
+            return self._no_terms(scope)
+        doc_terms = [self._analyzer.terms(doc) & query_terms for doc in ret_docs]
+        covered = set().union(*doc_terms)
+        scope.update({
+            "covered_terms": len(covered),
+            "best_single_document_coverage": 100 * max(len(terms) for terms in doc_terms) / len(query_terms),
+        })
+        return self._result(100 * len(covered) / len(query_terms), scope=scope)
 
 
 class CosineSimilarityMetric(BaseBuiltinMetric):
@@ -314,7 +388,7 @@ class PrecisionMetric(BaseBuiltinMetric):
 
     def __init__(self, param_src: list[str], mode: str = 'token', threshold: float = 0.5,
                  llm_adapter: BaseLLMAdapter = None,
-                 embedding_adapter: BaseEmbeddingAdapter = None):
+                 embedding_adapter: BaseEmbeddingAdapter = None, tokenizer: str = 'auto'):
         """
         :param param_src: 평가 파라미터의 출처. 'module_id.key' 형식의 리스트.
         :type param_src: list[str]
@@ -324,6 +398,8 @@ class PrecisionMetric(BaseBuiltinMetric):
         :type threshold: float
         :param embedding_adapter: 'embedding' 모드에서 사용할 텍스트 임베딩 어댑터.
         :type embedding_adapter: BaseEmbeddingAdapter, optional
+        :param tokenizer: 'token' 모드의 TextAnalyzer backend. 'whitespace'는 버전 1 계산입니다.
+        :type tokenizer: str
         :raises ValueError: 'embedding' 모드인데 embedding_adapter가 제공되지 않은 경우
         """
         super().__init__(param_src, llm_adapter, embedding_adapter)
@@ -337,10 +413,14 @@ class PrecisionMetric(BaseBuiltinMetric):
                 or not -1 <= threshold <= 1):
             raise ValueError("threshold must be a finite number between -1 and 1.")
         self.threshold = threshold
+        if mode == 'token':
+            self._analyzer = TextAnalyzer(tokenizer)
+            self.lexical_analyzer = self._analyzer.describe()
+            self.metric_version = "1" if self._analyzer.resolved_backend == "whitespace" else "2"
 
     def _jaccard_similarity(self, a: str, b: str) -> float:
         """두 텍스트 간의 Jaccard 유사도를 계산하는 헬퍼 함수입니다."""
-        set_a, set_b = set(a.split()), set(b.split())
+        set_a, set_b = self._analyzer.terms(a), self._analyzer.terms(b)
         intersection = set_a.intersection(set_b)
         union = set_a.union(set_b)
         return len(intersection) / len(union) if union else 0.0
@@ -382,7 +462,10 @@ class PrecisionMetric(BaseBuiltinMetric):
                     relevant_count += 1
 
         precision = relevant_count / len(retrieved)
-        return Performance(score=precision, unit='0 to 1', metric='Precision')
+        version = getattr(self, "metric_version", None)
+        return Performance(score=precision, unit='0 to 1', metric='Precision',
+                           metric_version=version if version == "2" else None,
+                           scope={"lexical_analyzer": self.lexical_analyzer} if self.mode == 'token' else None)
 
 
 class RankingConsistencyKendallTau(BaseBuiltinMetric):

@@ -45,8 +45,15 @@ class MetricAuditTests(unittest.TestCase):
             return cls([], embedding_adapter=self.embedding, **kwargs)
 
         self.check_scores([
-            (metric(retrieval.KeywordMatchingMetric), ("a b", ["a a", "b c"]), 75),
-            (metric(retrieval.JaccardSimilarityMetric), ("a b", ["a a", "b c"]), 100 * (1/2 + 1/3) / 2),
+            # Version 1 (legacy whitespace) formulas.
+            (metric(retrieval.KeywordMatchingMetric, tokenizer="whitespace"), ("a b", ["a a", "b c"]), 75),
+            (metric(retrieval.JaccardSimilarityMetric, tokenizer="whitespace"), ("a b", ["a a", "b c"]),
+             100 * (1/2 + 1/3) / 2),
+            # Version 2 keeps the same formulas over analyzed content terms.
+            (metric(retrieval.KeywordMatchingMetric, tokenizer="regex"), ("x y", ["x x", "y z"]), 75),
+            (metric(retrieval.JaccardSimilarityMetric, tokenizer="regex"), ("x y", ["x x", "y z"]),
+             100 * (1/2 + 1/3) / 2),
+            (metric(retrieval.QueryTermCoverageMetric, tokenizer="regex"), ("x y w", ["x x", "y z"]), 200/3),
             (metric(retrieval.CosineSimilarityMetric), ("east", self.docs), 0),
             (metric(retrieval.EuclideanDistanceMetric), ("east", self.docs), (2 + math.sqrt(2)) / 3),
             (metric(retrieval.ManhattanDistanceMetric), ("east", self.docs), 4/3),
