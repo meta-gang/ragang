@@ -1,12 +1,15 @@
 import io
+import hashlib
 import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from ragang.calibration import LoopbackJudge, calibrate, main
+from ragang.evaluator import evaluator_provenance
+from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
 from tests.fakes import SequenceLLMAdapter
 
 
@@ -119,3 +122,21 @@ class JudgeCalibrationTests(unittest.TestCase):
              "outcome": "refusal_judged_answer_attempt"},
         ])
         self.assertNotIn("7일", json.dumps(report, ensure_ascii=False))
+
+    def test_grounding_rubric_matches_public_trial_and_has_separate_provenance(self):
+        adapter = Mock()
+        adapter.request.return_value = {"text": '[{"claim":"기한","grounded":true}]'}
+        original = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=adapter)
+        pilot = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=adapter, grounding_rubric="ko-pilot-v1")
+        self.assertEqual(original.evaluate(["문서"], "답").score, 1)
+        original_prompt, original_input = adapter.request.call_args.args
+        self.assertEqual(pilot.evaluate(["문서"], "답").score, 1)
+        pilot_prompt, pilot_input = adapter.request.call_args.args
+        self.assertEqual(original_input, pilot_input)
+        self.assertNotEqual(original_prompt, pilot_prompt)
+        self.assertEqual(hashlib.sha256(pilot_prompt.encode()).hexdigest(),
+                         "b0d44ae64289afea3f2451d1211e4b370f345d65a84fefc0e77a59b2c8d3972b")
+        self.assertEqual(pilot.prompt_version, "ko-grounding-trial-1")
+        self.assertNotEqual(evaluator_provenance(original)["fingerprint"], evaluator_provenance(pilot)["fingerprint"])
+        with self.assertRaises(ValueError):
+            A2RYNFaithfulnessMetricSingleCall([], grounding_rubric="unknown")

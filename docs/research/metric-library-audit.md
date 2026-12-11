@@ -23,6 +23,8 @@
 
 [검색 계산의 대조 자료](retrieval-geometry.md) · [전체 지표 입력·단위·한계](../evaluation/metrics.md) · [기업별 원문과 대조 사례](company-korean-sources.md) · [판정 모델의 실측](../validation/KOREAN_JUDGE_CALIBRATION.md)
 
+근거 판정 지침만 한국어로 바꾼 후 별도로 남겨 둔 15문항에서 다시 측정했다. 정답을 막은 경우는 15/15에서 2/15로 줄고, 오답을 통과시킨 경우는 0/30에서 5/30으로 늘었다. 같은 응답의 두 결과를 비교할 수 있도록 실험 선택지를 제공한다. [한국어 지침과 사례별 결과](../validation/KOREAN_GROUNDING_TRIAL.md)
+
 ## 같은 답변 여덟 개를 두 방식으로 대조한 결과
 
 부트페이 토큰 수명과 채널톡 Polling 기본 제한 시간을 각각 정답 두 개와 오답 두 개로 표현했다. 두 서비스의 공식 한국어 자료에서 정책값을 정하고, 모델에는 그 정책을 요약한 문단과 답변 한 문장만 전달했다. 각 답변은 서비스의 시간 필드에서 그대로 만들어 숫자의 적용 대상이 하나였다. Qwen2.5 3B Q4_K_M을 llama.cpp에서 실행했다. [부트페이의 30분](https://github.com/bootpay/backend-python/blob/c32873db6108ed62a82df62ebe1703401d301798/README.md#L92) · [채널톡의 30초](https://github.com/channel-io/app-sdk/blob/8af1d28b05b0418083526b54eca3574b464ca9d0/docs/guides/ko/extensions/polling.md#L15-L18)

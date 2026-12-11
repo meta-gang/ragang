@@ -112,13 +112,15 @@ from ragang.metrics.quantities import ExactQuantityCheck
 
 def metrics():
     return [ExactQuantityCheck(
-        ["observed.gen"], "api_support", "token_lifetime",
+        ["observed.gen"], "api_support", "duration",
         expected="30분", rubric_version="bootpay-c32873d",
         project_root=Path(__file__).resolve().parent,
     )]
 ```
 
 이 예시는 답변 형식을 숫자와 단위 하나로 정한 요청에 사용한다. `1,800초`는 충족, `30초`는 미충족, `30분 또는 90분`은 미평가다. 구조화된 RAG에서는 `observed.gen` 대신 서비스가 추출한 단일 필드를 연결할 수 있다. 기간은 고정 길이를 사용하므로 영업일과 달력상의 한 달은 미평가다. 데이터 크기는 `MB`와 `MiB`를 구분하고 관행에 따라 뜻이 달라질 수 있는 `KB`는 미평가로 둔다. 정책이나 단위 관례가 바뀌면 기준 버전을 갱신한다. 이 판정은 연결한 필드 하나에 적용된다. [Pint의 단위 변환](https://pint.readthedocs.io/en/stable/getting/tutorial.html)
+
+프로젝트에 같은 이름의 기준을 등록하는 파일과 실제 모델에 같은 답을 넣는 예제를 함께 제공한다. [업무 기준 파일](../../examples/korean_judge/evaluation_profiles.json) · [단위 판정 실험](../../examples/korean_judge/quantity_guard.py)
 
 ## Dashboard build
 

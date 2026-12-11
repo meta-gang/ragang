@@ -85,7 +85,7 @@ def _vote(failures, metric, *inputs):
     return result.score
 
 
-def calibrate(rows, llm_adapter, *, include_case_ids=False):
+def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default"):
     """Measure label-conditional outcomes, optionally identifying cases to review.
 
     The caller controls the adapter and model. One group denotes the same question and
@@ -96,7 +96,7 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False):
     _validate(rows)
     context = ContextSufficiencyMetric([], llm_adapter=llm_adapter)
     refusal = AnswerAbstentionMetric([], llm_adapter=llm_adapter)
-    grounding = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=llm_adapter)
+    grounding = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=llm_adapter, grounding_rubric=grounding_rubric)
     outcomes = {name: _Outcome() for name in (
         "insufficient_context_accepted", "sufficient_context_rejected",
         "wrong_answer_grounding_accepted", "correct_answer_grounding_rejected",
@@ -203,6 +203,8 @@ def configure_parser(parser):
     parser.add_argument("input", type=Path, help="Labeled requests in UTF-8 JSONL")
     parser.add_argument("--endpoint", default="http://127.0.0.1:8080/v1")
     parser.add_argument("--model", required=True)
+    parser.add_argument("--grounding-rubric", choices=("default", "ko-pilot-v1"), default="default",
+                        help="Instructions for judging claim support; the Korean pilot needs task-specific validation")
     parser.add_argument("--case-ids", action="store_true",
                         help="Include group and request IDs for judgments that disagree with labels or were unmeasured")
     parser.add_argument("--output", type=Path, help="Write the aggregate JSON report to this path")
@@ -215,7 +217,7 @@ def run(args):
     with LoopbackJudge(args.endpoint, args.model) as judge:
         with args.input.open(encoding="utf-8") as stream:
             rows = [json.loads(line) for line in stream if line.strip()]
-        report = calibrate(rows, judge, include_case_ids=args.case_ids)
+        report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric)
     report["model"] = args.model
     report["decoding"] = {"temperature": 0, "seed": 0, "max_tokens": 384}
     encoded = json.dumps(report, ensure_ascii=False, indent=2) + "\n"

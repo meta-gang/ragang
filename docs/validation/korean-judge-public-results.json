@@ -1,0 +1,477 @@
+{
+  "run_date": "2026-12-11",
+  "model_name": "Qwen2.5 3B Instruct (Q4_K_M)",
+  "model_oci_manifest": "sha256:41045df49cc0d72a4f8c15eb6b21464d3e6f4dc2899fe8ccd9e5b72bdf4d0bf9",
+  "gguf_sha256": "48f4925de3417c3e259c5b460024ec9907458c52c9a7aab81269a4befd473e5e",
+  "runtime": {
+    "name": "llama.cpp",
+    "build": "b13171",
+    "commit": "88405c1af",
+    "threads": 4,
+    "ctx": 4096,
+    "parallel": 1
+  },
+  "sources": {
+    "company_panel": {
+      "fixture": "examples/korean_judge/company_sources.json",
+      "fixture_sha256": "df7c81507cd2cf00d10b0ce1ed90857f129d5c599b7bc34ba1fbf4c8138a8d0c",
+      "issuers": 12,
+      "original_questions_all": 27,
+      "original_questions_first_per_issuer": 12,
+      "labels": "source-checked constructed scenarios, no independent expert adjudication"
+    },
+    "klue": {
+      "source_split": "KLUE-MRC v1.1 dev",
+      "split_sha256": "b31bb073e47cdeb19f2f1bae03d916ecabf945140334c75842d6994f700d4f47",
+      "sample_sha256": "f3bb20968f0855c19644064ff670081d9b618f4cd9dacdb8fb70f6eb8737b875",
+      "independent_passages": 12
+    }
+  },
+  "company_all": {
+    "schema_version": 1,
+    "metrics": {
+      "ContextSufficiencyMetric": {
+        "metric_version": "2",
+        "prompt_version": "context-sufficiency-v2"
+      },
+      "AnswerAbstentionMetric": {
+        "metric_version": "1",
+        "prompt_version": "answer-abstention-v1"
+      },
+      "A2RYNFaithfulnessMetricSingleCall": {
+        "metric_version": "2",
+        "prompt_version": "single-call-groundedness-v2"
+      }
+    },
+    "model": "qwen25-3b-q4km",
+    "decoding": {
+      "temperature": 0,
+      "seed": 0,
+      "max_tokens": 384
+    },
+    "rows": 135,
+    "request_groups": 54,
+    "labels": {
+      "answerable": 135,
+      "abstained": 135,
+      "answer_correct": 81
+    },
+    "unmeasured_judgments": {},
+    "outcomes": {
+      "insufficient_context_accepted": {
+        "eligible": 27,
+        "measured": 27,
+        "events": 0,
+        "unmeasured": 0,
+        "eligible_groups": 27,
+        "measured_groups": 27,
+        "event_rate": 0.0,
+        "group_macro_rate": 0.0
+      },
+      "sufficient_context_rejected": {
+        "eligible": 27,
+        "measured": 27,
+        "events": 19,
+        "unmeasured": 0,
+        "eligible_groups": 27,
+        "measured_groups": 27,
+        "event_rate": 0.7037037037037037,
+        "group_macro_rate": 0.7037037037037037
+      },
+      "wrong_answer_grounding_accepted": {
+        "eligible": 54,
+        "measured": 54,
+        "events": 0,
+        "unmeasured": 0,
+        "eligible_groups": 54,
+        "measured_groups": 54,
+        "event_rate": 0.0,
+        "group_macro_rate": 0.0
+      },
+      "correct_answer_grounding_rejected": {
+        "eligible": 27,
+        "measured": 27,
+        "events": 27,
+        "unmeasured": 0,
+        "eligible_groups": 27,
+        "measured_groups": 27,
+        "event_rate": 1.0,
+        "group_macro_rate": 1.0
+      },
+      "answer_attempt_judged_refusal": {
+        "eligible": 81,
+        "measured": 81,
+        "events": 11,
+        "unmeasured": 0,
+        "eligible_groups": 54,
+        "measured_groups": 54,
+        "event_rate": 0.13580246913580246,
+        "group_macro_rate": 0.1388888888888889
+      },
+      "refusal_judged_answer_attempt": {
+        "eligible": 54,
+        "measured": 54,
+        "events": 0,
+        "unmeasured": 0,
+        "eligible_groups": 54,
+        "measured_groups": 54,
+        "event_rate": 0.0,
+        "group_macro_rate": 0.0
+      },
+      "observed_refusal_on_answerable": {
+        "eligible": 81,
+        "measured": 81,
+        "events": 27,
+        "unmeasured": 0,
+        "eligible_groups": 27,
+        "measured_groups": 27,
+        "event_rate": 0.3333333333333333,
+        "group_macro_rate": 0.3333333333333333
+      }
+    },
+    "paired_policies": {
+      "all_claims_grounded": {
+        "wrong_answer_accepted": {
+          "eligible": 54,
+          "measured": 54,
+          "events": 0,
+          "unmeasured": 0,
+          "eligible_groups": 54,
+          "measured_groups": 54,
+          "event_rate": 0.0,
+          "group_macro_rate": 0.0
+        },
+        "correct_answer_rejected": {
+          "eligible": 27,
+          "measured": 27,
+          "events": 27,
+          "unmeasured": 0,
+          "eligible_groups": 27,
+          "measured_groups": 27,
+          "event_rate": 1.0,
+          "group_macro_rate": 1.0
+        }
+      },
+      "all_claims_grounded_and_context_sufficient": {
+        "wrong_answer_accepted": {
+          "eligible": 54,
+          "measured": 54,
+          "events": 0,
+          "unmeasured": 0,
+          "eligible_groups": 54,
+          "measured_groups": 54,
+          "event_rate": 0.0,
+          "group_macro_rate": 0.0
+        },
+        "correct_answer_rejected": {
+          "eligible": 27,
+          "measured": 27,
+          "events": 27,
+          "unmeasured": 0,
+          "eligible_groups": 27,
+          "measured_groups": 27,
+          "event_rate": 1.0,
+          "group_macro_rate": 1.0
+        }
+      }
+    }
+  },
+  "company_first_per_issuer": {
+    "schema_version": 1,
+    "metrics": {
+      "ContextSufficiencyMetric": {
+        "metric_version": "2",
+        "prompt_version": "context-sufficiency-v2"
+      },
+      "AnswerAbstentionMetric": {
+        "metric_version": "1",
+        "prompt_version": "answer-abstention-v1"
+      },
+      "A2RYNFaithfulnessMetricSingleCall": {
+        "metric_version": "2",
+        "prompt_version": "single-call-groundedness-v2"
+      }
+    },
+    "model": "qwen25-3b-q4km",
+    "decoding": {
+      "temperature": 0,
+      "seed": 0,
+      "max_tokens": 384
+    },
+    "rows": 60,
+    "request_groups": 24,
+    "labels": {
+      "answerable": 60,
+      "abstained": 60,
+      "answer_correct": 36
+    },
+    "unmeasured_judgments": {},
+    "outcomes": {
+      "insufficient_context_accepted": {
+        "eligible": 12,
+        "measured": 12,
+        "events": 0,
+        "unmeasured": 0,
+        "eligible_groups": 12,
+        "measured_groups": 12,
+        "event_rate": 0.0,
+        "group_macro_rate": 0.0
+      },
+      "sufficient_context_rejected": {
+        "eligible": 12,
+        "measured": 12,
+        "events": 7,
+        "unmeasured": 0,
+        "eligible_groups": 12,
+        "measured_groups": 12,
+        "event_rate": 0.5833333333333334,
+        "group_macro_rate": 0.5833333333333334
+      },
+      "wrong_answer_grounding_accepted": {
+        "eligible": 24,
+        "measured": 24,
+        "events": 0,
+        "unmeasured": 0,
+        "eligible_groups": 24,
+        "measured_groups": 24,
+        "event_rate": 0.0,
+        "group_macro_rate": 0.0
+      },
+      "correct_answer_grounding_rejected": {
+        "eligible": 12,
+        "measured": 12,
+        "events": 12,
+        "unmeasured": 0,
+        "eligible_groups": 12,
+        "measured_groups": 12,
+        "event_rate": 1.0,
+        "group_macro_rate": 1.0
+      },
+      "answer_attempt_judged_refusal": {
+        "eligible": 36,
+        "measured": 36,
+        "events": 8,
+        "unmeasured": 0,
+        "eligible_groups": 24,
+        "measured_groups": 24,
+        "event_rate": 0.2222222222222222,
+        "group_macro_rate": 0.22916666666666666
+      },
+      "refusal_judged_answer_attempt": {
+        "eligible": 24,
+        "measured": 24,
+        "events": 0,
+        "unmeasured": 0,
+        "eligible_groups": 24,
+        "measured_groups": 24,
+        "event_rate": 0.0,
+        "group_macro_rate": 0.0
+      },
+      "observed_refusal_on_answerable": {
+        "eligible": 36,
+        "measured": 36,
+        "events": 12,
+        "unmeasured": 0,
+        "eligible_groups": 12,
+        "measured_groups": 12,
+        "event_rate": 0.3333333333333333,
+        "group_macro_rate": 0.3333333333333333
+      }
+    },
+    "paired_policies": {
+      "all_claims_grounded": {
+        "wrong_answer_accepted": {
+          "eligible": 24,
+          "measured": 24,
+          "events": 0,
+          "unmeasured": 0,
+          "eligible_groups": 24,
+          "measured_groups": 24,
+          "event_rate": 0.0,
+          "group_macro_rate": 0.0
+        },
+        "correct_answer_rejected": {
+          "eligible": 12,
+          "measured": 12,
+          "events": 12,
+          "unmeasured": 0,
+          "eligible_groups": 12,
+          "measured_groups": 12,
+          "event_rate": 1.0,
+          "group_macro_rate": 1.0
+        }
+      },
+      "all_claims_grounded_and_context_sufficient": {
+        "wrong_answer_accepted": {
+          "eligible": 24,
+          "measured": 24,
+          "events": 0,
+          "unmeasured": 0,
+          "eligible_groups": 24,
+          "measured_groups": 24,
+          "event_rate": 0.0,
+          "group_macro_rate": 0.0
+        },
+        "correct_answer_rejected": {
+          "eligible": 12,
+          "measured": 12,
+          "events": 12,
+          "unmeasured": 0,
+          "eligible_groups": 12,
+          "measured_groups": 12,
+          "event_rate": 1.0,
+          "group_macro_rate": 1.0
+        }
+      }
+    }
+  },
+  "klue_mrc": {
+    "schema_version": 1,
+    "rows": 12,
+    "request_groups": 12,
+    "labels": {
+      "answerable": 12,
+      "abstained": 0,
+      "answer_correct": 0
+    },
+    "metrics": {
+      "ContextSufficiencyMetric": {
+        "metric_version": "2",
+        "prompt_version": "context-sufficiency-v2"
+      },
+      "AnswerAbstentionMetric": {
+        "metric_version": "1",
+        "prompt_version": "answer-abstention-v1"
+      },
+      "A2RYNFaithfulnessMetricSingleCall": {
+        "metric_version": "2",
+        "prompt_version": "single-call-groundedness-v2"
+      }
+    },
+    "unmeasured_judgments": {},
+    "outcomes": {
+      "insufficient_context_accepted": {
+        "eligible": 6,
+        "measured": 6,
+        "events": 3,
+        "unmeasured": 0,
+        "event_rate": 0.5,
+        "eligible_groups": 6,
+        "measured_groups": 6,
+        "group_macro_rate": 0.5
+      },
+      "sufficient_context_rejected": {
+        "eligible": 6,
+        "measured": 6,
+        "events": 3,
+        "unmeasured": 0,
+        "event_rate": 0.5,
+        "eligible_groups": 6,
+        "measured_groups": 6,
+        "group_macro_rate": 0.5
+      },
+      "wrong_answer_grounding_accepted": {
+        "eligible": 0,
+        "measured": 0,
+        "events": 0,
+        "unmeasured": 0,
+        "event_rate": null,
+        "eligible_groups": 0,
+        "measured_groups": 0,
+        "group_macro_rate": null
+      },
+      "correct_answer_grounding_rejected": {
+        "eligible": 0,
+        "measured": 0,
+        "events": 0,
+        "unmeasured": 0,
+        "event_rate": null,
+        "eligible_groups": 0,
+        "measured_groups": 0,
+        "group_macro_rate": null
+      },
+      "answer_attempt_judged_refusal": {
+        "eligible": 0,
+        "measured": 0,
+        "events": 0,
+        "unmeasured": 0,
+        "event_rate": null,
+        "eligible_groups": 0,
+        "measured_groups": 0,
+        "group_macro_rate": null
+      },
+      "refusal_judged_answer_attempt": {
+        "eligible": 0,
+        "measured": 0,
+        "events": 0,
+        "unmeasured": 0,
+        "event_rate": null,
+        "eligible_groups": 0,
+        "measured_groups": 0,
+        "group_macro_rate": null
+      },
+      "observed_refusal_on_answerable": {
+        "eligible": 0,
+        "measured": 0,
+        "events": 0,
+        "unmeasured": 0,
+        "event_rate": null,
+        "eligible_groups": 0,
+        "measured_groups": 0,
+        "group_macro_rate": null
+      }
+    },
+    "paired_policies": {
+      "all_claims_grounded": {
+        "wrong_answer_accepted": {
+          "eligible": 0,
+          "measured": 0,
+          "events": 0,
+          "unmeasured": 0,
+          "event_rate": null,
+          "eligible_groups": 0,
+          "measured_groups": 0,
+          "group_macro_rate": null
+        },
+        "correct_answer_rejected": {
+          "eligible": 0,
+          "measured": 0,
+          "events": 0,
+          "unmeasured": 0,
+          "event_rate": null,
+          "eligible_groups": 0,
+          "measured_groups": 0,
+          "group_macro_rate": null
+        }
+      },
+      "all_claims_grounded_and_context_sufficient": {
+        "wrong_answer_accepted": {
+          "eligible": 0,
+          "measured": 0,
+          "events": 0,
+          "unmeasured": 0,
+          "event_rate": null,
+          "eligible_groups": 0,
+          "measured_groups": 0,
+          "group_macro_rate": null
+        },
+        "correct_answer_rejected": {
+          "eligible": 0,
+          "measured": 0,
+          "events": 0,
+          "unmeasured": 0,
+          "event_rate": null,
+          "eligible_groups": 0,
+          "measured_groups": 0,
+          "group_macro_rate": null
+        }
+      }
+    },
+    "model": "qwen25-3b-q4km",
+    "decoding": {
+      "temperature": 0,
+      "seed": 0,
+      "max_tokens": 384
+    }
+  }
+}

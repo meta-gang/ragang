@@ -1,6 +1,8 @@
 include setup.py build_support.py
 include docs/evaluation/external-requests.md docs/validation/OBSERVED_RAG_RELEASE.md
 include docs/validation/KOREAN_JUDGE_CALIBRATION.md docs/research/company-korean-sources.md
+include docs/validation/korean-judge-public-results.json
+include docs/validation/KOREAN_GROUNDING_TRIAL.md docs/validation/korean-grounding-trial-qwen25-3b.json
 include docs/research/company-korean-source-index.tsv docs/research/metric-library-audit.md docs/research/retrieval-geometry.md
 recursive-include examples/observed_support *.py *.json *.jsonl
 recursive-include examples/korean_judge *.py *.json
