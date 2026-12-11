@@ -16,7 +16,9 @@ from ragang.comparison import compare_runs, summarize_run
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.network.socket_server import main as serve
 from ragang.core.utils.cli import get_history
-from ragang.metrics.builtin.retriever.non_llm_based import JaccardSimilarityMetric
+from ragang.metrics.builtin.e2e.llm_based import AnswerAbstentionMetric
+from ragang.metrics.builtin.retriever.llm_based import ContextSufficiencyMetric
+from ragang.metrics.builtin.retriever.non_llm_based import JaccardSimilarityMetric, QueryTermCoverageMetric
 from ragang.observations import append_observation, ObservationError, ObservationEvaluator
 
 DEMO = Path(__file__).resolve().parents[1] / 'examples' / 'observed_support'
@@ -38,6 +40,43 @@ class ExternalObservationTests(unittest.TestCase):
 
     def history(self):
         return list(get_history('support', project_root=self.root).values())
+
+    def test_missing_and_failed_observations_keep_the_measured_metric_identity(self):
+        class Judge:
+            def request(self, prompt, query):
+                if "malformed" in query:
+                    return {"text": "{}"}
+                if "unavailable" in query:
+                    raise RuntimeError("unavailable")
+                return {"text": json.dumps({"sufficient": True} if '"sufficient"' in prompt else {"abstained": False})}
+
+        metrics = [ContextSufficiencyMetric(["observed.query", "observed.ret_docs"], llm_adapter=Judge()),
+                   AnswerAbstentionMetric(["observed.query", "observed.gen"], llm_adapter=Judge()),
+                   QueryTermCoverageMetric(["observed.query", "observed.ret_docs"], tokenizer="regex")]
+        worker = ObservationEvaluator("support", metrics, project_root=self.root)
+        for key in ("measured", "malformed", "missing", "unavailable"):
+            event = dict(EVENTS[0], request_id=key, query=key)
+            if key == "missing":
+                del event["documents"], event["answer"]
+            worker.record(event)
+        run, = self.history()
+
+        def records(request):
+            return run[request]["snapshots"]["observed"][0]["performances"]
+
+        def identities(request):
+            return [tuple(p["_Performance__" + field] for field in ("metric", "unit", "direction", "metric_version"))
+                    for p in records(request)]
+
+        expected = [("Context Sufficiency", "binary", "higher", "1"), ("Answer Abstention", "binary", None, "1"),
+                    ("Query Term Coverage", "%", "higher", "2")]
+        for key in run:
+            self.assertEqual(identities(key), expected)
+        for key, reason in (("missing", "insufficient_input"), ("malformed", "invalid_judge_output"),
+                            ("unavailable", "judge_adapter_error")):
+            for performance in records(key)[:2]:
+                self.assertIsNone(performance["_Performance__score"])
+                self.assertEqual(performance["_Performance__failure"]["type"], reason)
 
     def test_deployment_regression_with_identical_lexical_score_and_distinct_failure_states(self):
         for event in EVENTS:

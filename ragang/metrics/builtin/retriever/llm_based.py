@@ -45,6 +45,7 @@ from typing import List
 # --- 공통 기반 클래스 및 어댑터 import ---
 from ragang.core.bases.abstracts.base_module import BaseMetric
 from ragang.core.bases.datas.performance import Performance
+from ragang.evaluator import evaluator_provenance
 from ragang.metrics.builtin.retriever.non_llm_based import PrecisionMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
@@ -90,6 +91,11 @@ class RandomDocumentInjectionEffect(BaseBuiltinMetric):
         super().__init__(param_src, llm_adapter, embedding_adapter)
         if self.precision_calculator.mode == 'embedding' and not self.precision_calculator.embedding_adapter:
             raise ValueError("'embedding' 모드에서는 embedding_adapter가 반드시 필요합니다.")
+
+    @property
+    def configuration_version(self):
+        """Include the precision evaluator used to compute both sides of the drop."""
+        return evaluator_provenance(self.precision_calculator)["fingerprint"]
 
     def evaluate(self, query: str, retrieved_documents: List[str], ground_truth: List[str]) -> Performance:
         """
@@ -148,6 +154,9 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
     metric_version = "1"
     prompt_version = "context-sufficiency-v1"
     result_name = "Context Sufficiency"
+    result_unit = "binary"
+    result_metric_version = metric_version
+    result_direction = "higher"
 
     def __init__(self, param_src: list[str], llm_adapter: BaseLLMAdapter = None,
                  embedding_adapter: BaseEmbeddingAdapter = None, max_docs: int = 10,
@@ -160,9 +169,9 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
         self.max_doc_chars = max_doc_chars
 
     def _result(self, score=None, *, failure=None, scope=None, evidence=None):
-        return Performance(score=0 if score is None else score, unit="binary", metric=self.result_name,
+        return Performance(score=score, unit=self.result_unit, metric=self.result_name,
                            _eval=failure is None, failure=failure, scope=scope, evidence=evidence,
-                           direction="higher", metric_version=self.metric_version)
+                           direction=self.result_direction, metric_version=self.result_metric_version)
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
         if not (valid_text(query) and valid_texts(ret_docs)):
@@ -187,11 +196,10 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
         documents = "\n".join(f"[{index}] {document[:self.max_doc_chars]}" for index, document in enumerate(shown))
         user_query = f"<Question>\n{query}\n</Question>\n<Context>\n{documents}\n</Context>"
         text = judge_text(self.llm_adapter, prompt, user_query)
-        if text is None:
-            return judge_failure(self.result_name, "binary")
         parsed = judge_json_object(text, "sufficient")
         if parsed is None:
-            return judge_failure(self.result_name, "binary", malformed=True)
+            return judge_failure(self.result_name, self.result_unit, malformed=text is not None,
+                                 direction=self.result_direction, metric_version=self.result_metric_version, scope=scope)
         sufficient, reason = parsed
         evidence = [{"sufficient": sufficient, "reason": reason, "judge_assertion": True}] if reason else None
         return self._result(1 if sufficient else 0, scope=scope, evidence=evidence)

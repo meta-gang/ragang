@@ -298,7 +298,10 @@ def unscored_metric(metric, *, parameter_binding_version, error=None, failure=No
                              _eval=False, failure=failure)
     else:
         result = Performance(metric=getattr(metric, "result_name", type(metric).__name__),
-                             unit=getattr(metric, "result_unit", "%"), _eval=False, failure=failure)
+                             unit=getattr(metric, "result_unit", "%"),
+                             direction=getattr(metric, "result_direction", None),
+                             metric_version=getattr(metric, "result_metric_version", None),
+                             _eval=False, failure=failure)
     return attach_evaluator_context(result, metric, error, parameter_binding_version=parameter_binding_version)
 
 

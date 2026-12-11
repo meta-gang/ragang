@@ -45,6 +45,18 @@ from tests.fakes import (
 
 
 class MetricRegressionTests(unittest.TestCase):
+    def test_injection_comparison_tracks_underlying_precision_configuration(self):
+        from ragang.evaluator import evaluator_provenance
+
+        def fingerprint(backend, threshold):
+            precision = PrecisionMetric([], tokenizer=backend, threshold=threshold)
+            return evaluator_provenance(RandomDocumentInjectionEffect([], precision))["fingerprint"]
+
+        base = fingerprint("regex", 0.5)
+        self.assertEqual(base, fingerprint("regex", 0.5))
+        self.assertNotEqual(base, fingerprint("regex", 0.75))
+        self.assertNotEqual(base, fingerprint("whitespace", 0.5))
+
     def test_empty_retrieval_is_not_a_perfect_distance_score(self):
         result = EuclideanDistanceMetric(
             ["starter.query", "ret.docs"], embedding_adapter=MappingEmbeddingAdapter()

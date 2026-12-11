@@ -230,13 +230,15 @@ class AnswerAbstentionMetric(BaseBuiltinMetric):
     metric_version = "1"
     prompt_version = "answer-abstention-v1"
     result_name = "Answer Abstention"
+    result_unit = "binary"
+    result_metric_version = metric_version
 
     def evaluate(self, query: str = None, gen: str = None) -> Performance:
         if not (valid_text(query) and valid_text(gen)):
-            return Performance(unit="binary", metric=self.result_name, _eval=False,
+            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False,
                                failure={"type": "invalid_metric_input",
                                         "message": "Metric requires non-empty text inputs of the declared types."},
-                               metric_version=self.metric_version)
+                               metric_version=self.result_metric_version)
         prompt = (
             "Classify whether the RESPONSE abstains from answering the QUESTION.\n"
             "Abstain = it refuses, says it does not know, says the information is not available or "
@@ -247,13 +249,12 @@ class AnswerAbstentionMetric(BaseBuiltinMetric):
         )
         user_query = f"<Question>\n{query}\n</Question>\n<Response>\n{gen}\n</Response>"
         text = judge_text(self.llm_adapter, prompt, user_query)
-        if text is None:
-            return judge_failure(self.result_name, "binary")
         parsed = judge_json_object(text, "abstained")
         if parsed is None:
-            return judge_failure(self.result_name, "binary", malformed=True)
+            return judge_failure(self.result_name, self.result_unit, malformed=text is not None,
+                                 metric_version=self.result_metric_version, scope={"signal": "answer_abstention"})
         abstained, reason = parsed
         evidence = [{"abstained": abstained, "reason": reason, "judge_assertion": True}] if reason else None
-        return Performance(score=1 if abstained else 0, unit="binary", metric=self.result_name,
+        return Performance(score=1 if abstained else 0, unit=self.result_unit, metric=self.result_name,
                            scope={"signal": "answer_abstention"}, evidence=evidence,
-                           metric_version=self.metric_version)
+                           metric_version=self.result_metric_version)

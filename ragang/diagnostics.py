@@ -86,6 +86,58 @@ def _answer_retrieval_frontier(payload: dict) -> tuple[list[list], bool]:
     return frontier, False
 
 
+_SELECTIVE_NAMES = {"Context Sufficiency": "context_sufficiency", "Answer Abstention": "answer_abstention"}
+
+
+def _final_selective_votes(payload, votes, e2e):
+    """Select verdicts about the final response and its nearest judged context on each branch."""
+    sufficiency = set(e2e.get("context_sufficiency", ()))
+    abstention = set(e2e.get("answer_abstention", ()))
+    snapshots = payload.get("snapshots") or {}
+    trace = payload.get("execution_trace") or []
+    if not trace:
+        # Legacy histories and external observations record snapshots without ancestry.
+        for module, history in snapshots.items():
+            latest = votes.get((module, len(history or [])), {})
+            data = ((history[-1].get("data") or {}) if history else {})
+            sufficiency.update(latest.get("context_sufficiency", ()))
+            if (isinstance(data.get("ret_docs"), list) and "context_sufficiency" not in latest
+                    and not e2e.get("context_sufficiency")):
+                sufficiency.add(None)
+            if "gen" not in data or data["gen"] == payload.get("gen"):
+                abstention.update(latest.get("answer_abstention", ()))
+        return sufficiency, abstention
+
+    final = next((event for event in reversed(trace) if event.get("status") == "completed"
+                  and "gen" in (event.get("output_keys") or [])), None)
+    if final is None:
+        return set(), set()
+    final_votes = votes.get((final.get("module_id"), final.get("execution_index")), {})
+    abstention.update(final_votes.get("answer_abstention", ()))
+    by_id = {event.get("execution_id"): event for event in trace}
+    pending, visited = [final], set()
+    while pending:
+        event = pending.pop()
+        execution_id = event.get("execution_id")
+        if execution_id in visited:
+            continue
+        visited.add(execution_id)
+        module, index = event.get("module_id"), event.get("execution_index")
+        judged = votes.get((module, index), {}).get("context_sufficiency", set())
+        if judged:
+            sufficiency.update(judged)
+            continue
+        history = snapshots.get(module) or []
+        if isinstance(index, int) and 1 <= index <= len(history):
+            if isinstance((history[index - 1].get("data") or {}).get("ret_docs"), list):
+                # This path supplied fresh documents. An earlier retrieval verdict cannot cover them.
+                if not e2e.get("context_sufficiency"):
+                    sufficiency.add(None)
+                continue
+        pending.extend(by_id[parent] for parent in event.get("parent_execution_ids") or [] if parent in by_id)
+    return sufficiency, abstention
+
+
 def diagnose_state(state: Any) -> dict:
     payload = _serialized(state)
     observations = []
@@ -132,7 +184,8 @@ def diagnose_state(state: Any) -> dict:
         })
 
     performance_groups = []
-    selective_signals = {"context_sufficiency": {}, "answer_abstention": {}}
+    snapshot_votes = {}
+    e2e_votes = {}
     for module_name, snapshots in (payload.get("snapshots") or {}).items():
         for execution_index, snapshot in enumerate(snapshots or []):
             data = snapshot.get("data") or {}
@@ -145,10 +198,11 @@ def diagnose_state(state: Any) -> dict:
                     "execution": execution_index + 1,
                     "message": "검색 모듈이 문서를 반환하지 않았습니다.",
                 })
-            performance_groups.append(("module", module_name, snapshot.get("performances") or []))
-    performance_groups.append(("e2e", "E2E", payload.get("performances") or []))
+            votes = snapshot_votes[(module_name, execution_index + 1)] = {}
+            performance_groups.append(("module", module_name, snapshot.get("performances") or [], votes))
+    performance_groups.append(("e2e", "E2E", payload.get("performances") or [], e2e_votes))
 
-    for stage, module_name, performances in performance_groups:
+    for stage, module_name, performances, votes in performance_groups:
         for performance in performances:
             raw_score = _field(performance, "score", "_Performance__score")
             failure = _field(performance, "failure", "_Performance__failure", None)
@@ -159,13 +213,18 @@ def diagnose_state(state: Any) -> dict:
             metric = _field(performance, "metric", "_Performance__metric")
             if not isinstance(metric, str) or not metric.strip():
                 metric = "Invalid metric identity"
+            scope = _field(performance, "scope", "_Performance__scope", {}) or {}
+            signal = scope.get("signal") if isinstance(scope, dict) else None
+            if not did_eval and signal is None:
+                signal = _SELECTIVE_NAMES.get(metric)
+            if signal in ("context_sufficiency", "answer_abstention"):
+                unit = _field(performance, "unit", "_Performance__unit")
+                complete = did_eval and unit == "binary" and raw_score in (0, 1)
+                if signal == "context_sufficiency" and isinstance(scope, dict) and scope.get("documents_truncated"):
+                    complete = False
+                votes.setdefault(signal, set()).add(raw_score if complete else None)
             if did_eval:
                 evaluated += 1
-                scope = _field(performance, "scope", "_Performance__scope", {}) or {}
-                signal = scope.get("signal") if isinstance(scope, dict) else None
-                if signal in selective_signals and raw_score in (0, 1):
-                    # Later executions of the same module replace earlier ones.
-                    selective_signals[signal][(stage, module_name)] = raw_score
                 continue
             not_evaluated += 1
             if not isinstance(failure, dict):
@@ -198,8 +257,10 @@ def diagnose_state(state: Any) -> dict:
             "based_on": ["retrieval.latest_answer_ancestry_empty", "state.gen_present"],
             "next_action": "답변가능성/안전 거절 동작과 검색 설정을 확인하세요.",
         })
-    sufficiency = set(selective_signals["context_sufficiency"].values())
-    abstention = set(selective_signals["answer_abstention"].values())
+    sufficiency, abstention = _final_selective_votes(payload, snapshot_votes, e2e_votes)
+    answer = payload.get("gen")
+    if not isinstance(answer, str) or not answer.strip() or execution_summary.get("success") is False:
+        abstention.clear()
     if sufficiency == {0} and abstention == {0}:
         inferences.append({
             "code": "answered_with_insufficient_context",

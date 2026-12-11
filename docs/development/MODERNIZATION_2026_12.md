@@ -28,16 +28,16 @@
    검색 결과에서 빠졌는지 정답 없이 확인한다.
 3. **문맥 충분성·답변 회피 판정과 진단**: 두 판정을 조합해 `answered_with_insufficient_context`,
    `abstained_despite_sufficient_context`를 추론한다.
-4. **비교 불확실성**: `compare_runs`에 질문별 승패 집계와 결정적 paired bootstrap 95% 구간을
-   추가하고 `ragang compare` 출력에 표시한다.
+4. **비교 불확실성**. `ragang compare`는 질문별로 후보 점수가 높은 건수, 낮은 건수, 같은
+   건수와 paired bootstrap 95% 구간을 표시한다. 점수의 증감이 개선인지 판단하려면 지표의 방향도 확인한다.
 
 세부 계약은 [지표 문서의 2026-12 변경](../evaluation/metrics.md#2026-12-변경-형태소-기반-어휘-지표-선택적-생성-신호-비교-불확실성)을 따른다.
 
 ## 대시보드 설계 (RAG-APP-UI 후속 작업)
 
 `ragang/web/`은 `RAG-APP-UI` 빌드 산출물이므로 이 브랜치에서는 화면을 직접 바꾸지 않았다.
-아래 데이터는 이미 WebSocket/이력 payload와 `compare_runs` 결과에 들어 있으므로 UI 저장소에서
-바로 구현할 수 있다.
+화면은 WebSocket으로 받은 이력을 사용한다. 신뢰구간과 질문별 증감 건수는 현재 CLI와 JSON 보고서에서
+확인한다. 같은 통계를 대시보드에 표시하려면 `compare_runs` 결과를 연결하거나 같은 집계 규칙을 구현해야 한다.
 
 1. **비교 화면의 구간 차트**: 지표마다 한 행에 paired 평균 차이 점과 95% bootstrap 구간 막대를
    그린다. 지표마다 단위와 방향이 다르므로 공통 축을 쓰지 않고 행별 축과 단위를 표시한다.

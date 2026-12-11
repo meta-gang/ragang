@@ -25,10 +25,11 @@ def embedding_failure(metric, unit):
         "type": "invalid_embedding_result", "message": "The embedding adapter returned unusable vectors."})
 
 
-def judge_failure(metric, unit, *, malformed=False):
+def judge_failure(metric, unit, *, malformed=False, direction=None, metric_version=None, scope=None):
     failure = ({"type": "invalid_judge_output", "message": "The judge response did not match the metric's required format."}
                if malformed else {"type": "judge_adapter_error", "message": "The judge adapter did not return usable text."})
-    return Performance(metric=metric, unit=unit, _eval=False, failure=failure)
+    return Performance(metric=metric, unit=unit, _eval=False, failure=failure,
+                       direction=direction, metric_version=metric_version, scope=scope)
 
 
 def embedding_groups(adapter, *texts, cosine=False):
@@ -95,13 +96,27 @@ def judge_json_object(text, required_bool: str):
         if not match:
             return None
         payload = match.group(1)
+    def unique_keys(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate judge response field")
+        return result
+
+    def invalid_constant(value):
+        raise ValueError("Non-finite JSON constant")
+
     try:
-        value = json.loads(payload)
-    except (ValueError, TypeError):
+        value = json.loads(payload, object_pairs_hook=unique_keys, parse_constant=invalid_constant)
+    except (ValueError, TypeError, RecursionError):
         return None
     if not isinstance(value, dict) or type(value.get(required_bool)) is not bool:
         return None
     reason = value.get("reason")
     if reason is not None and not valid_text(reason):
         return None
+    if reason:
+        try:
+            reason.encode("utf-8")
+        except UnicodeEncodeError:
+            return None
     return value[required_bool], (reason.strip()[:500] if reason else None)

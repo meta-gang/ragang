@@ -103,14 +103,17 @@ class _LexicalMetric(BaseBuiltinMetric):
             self.metric_version = "1"
 
     def _result(self, score=None, *, scope=None, failure=None):
-        legacy = self.metric_version == "1"
-        if failure is not None:
-            return Performance(unit=self.result_unit, metric=self.result_name, _eval=False, failure=failure,
-                               scope=scope, direction=None if legacy else "higher",
-                               metric_version=None if legacy else self.metric_version)
         return Performance(score=score, unit=self.result_unit, metric=self.result_name, scope=scope,
-                           direction=None if legacy else "higher",
-                           metric_version=None if legacy else self.metric_version)
+                           _eval=failure is None, failure=failure, direction=self.result_direction,
+                           metric_version=self.result_metric_version)
+
+    @property
+    def result_metric_version(self):
+        return None if self.metric_version == "1" else self.metric_version
+
+    @property
+    def result_direction(self):
+        return "higher" if self.result_metric_version else None
 
     def _no_terms(self, scope):
         return self._result(scope=scope, failure={
@@ -386,9 +389,15 @@ class PrecisionMetric(BaseBuiltinMetric):
     :vartype embedding_adapter: BaseEmbeddingAdapter, optional
     """
 
+    result_name = "Precision"
+    result_unit = "0 to 1"
+    result_direction = None
+    result_metric_version = None
+
     def __init__(self, param_src: list[str], mode: str = 'token', threshold: float = 0.5,
                  llm_adapter: BaseLLMAdapter = None,
-                 embedding_adapter: BaseEmbeddingAdapter = None, tokenizer: str = 'auto'):
+                 embedding_adapter: BaseEmbeddingAdapter = None, tokenizer: str = 'auto',
+                 stopwords=True, extra_stopwords=()):
         """
         :param param_src: 평가 파라미터의 출처. 'module_id.key' 형식의 리스트.
         :type param_src: list[str]
@@ -414,16 +423,17 @@ class PrecisionMetric(BaseBuiltinMetric):
             raise ValueError("threshold must be a finite number between -1 and 1.")
         self.threshold = threshold
         if mode == 'token':
-            self._analyzer = TextAnalyzer(tokenizer)
+            self._analyzer = TextAnalyzer(tokenizer, stopwords=stopwords, extra_stopwords=extra_stopwords)
             self.lexical_analyzer = self._analyzer.describe()
             self.metric_version = "1" if self._analyzer.resolved_backend == "whitespace" else "2"
+            if self.metric_version == "2":
+                self.result_metric_version = self.metric_version
+                self.result_direction = "higher"
 
-    def _jaccard_similarity(self, a: str, b: str) -> float:
-        """두 텍스트 간의 Jaccard 유사도를 계산하는 헬퍼 함수입니다."""
-        set_a, set_b = self._analyzer.terms(a), self._analyzer.terms(b)
-        intersection = set_a.intersection(set_b)
-        union = set_a.union(set_b)
-        return len(intersection) / len(union) if union else 0.0
+    def _result(self, score=None, failure=None):
+        return Performance(score=score, unit=self.result_unit, metric=self.result_name, _eval=failure is None,
+                           failure=failure, metric_version=self.result_metric_version, direction=self.result_direction,
+                           scope={"lexical_analyzer": self.lexical_analyzer} if self.mode == "token" else None)
 
     def evaluate(self, retrieved: List[str], ground_truth: List[str]) -> Performance:
         """
@@ -437,15 +447,17 @@ class PrecisionMetric(BaseBuiltinMetric):
         :rtype: Performance
         """
         if not (valid_texts(retrieved) and valid_texts(ground_truth)):
-            return Performance(unit='0 to 1', metric='Precision', _eval=False,
-                               failure=text_input_failure(groups=(retrieved, ground_truth)))
+            return self._result(failure=text_input_failure(groups=(retrieved, ground_truth)))
 
         relevant_count = 0
         if self.mode == 'token':
-            for ret_doc in retrieved:
-                is_relevant = any(
-                    self._jaccard_similarity(ret_doc, gt_doc) >= self.threshold for gt_doc in ground_truth)
-                if is_relevant:
+            retrieved_terms = [self._analyzer.terms(doc) for doc in retrieved]
+            reference_terms = [terms for doc in ground_truth if (terms := self._analyzer.terms(doc))]
+            if not reference_terms or not any(retrieved_terms):
+                return self._result(failure={"type": "insufficient_input",
+                                             "message": "Token precision needs content terms on both sides."})
+            for terms in retrieved_terms:
+                if terms and any(len(terms & ref) / len(terms | ref) >= self.threshold for ref in reference_terms):
                     relevant_count += 1
 
         elif self.mode == 'embedding':
@@ -462,10 +474,7 @@ class PrecisionMetric(BaseBuiltinMetric):
                     relevant_count += 1
 
         precision = relevant_count / len(retrieved)
-        version = getattr(self, "metric_version", None)
-        return Performance(score=precision, unit='0 to 1', metric='Precision',
-                           metric_version=version if version == "2" else None,
-                           scope={"lexical_analyzer": self.lexical_analyzer} if self.mode == 'token' else None)
+        return self._result(score=precision)
 
 
 class RankingConsistencyKendallTau(BaseBuiltinMetric):

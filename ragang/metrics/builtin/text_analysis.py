@@ -26,6 +26,9 @@ Backends
 from __future__ import annotations
 
 from functools import lru_cache
+from hashlib import sha256
+from importlib.metadata import version
+import json
 import re
 import threading
 import unicodedata
@@ -140,7 +143,6 @@ class TextAnalyzer:
         if isinstance(extra_stopwords, str):
             raise ValueError("extra_stopwords must be an iterable of words.")
         self.stopwords = words | frozenset(self._normalize(word) for word in extra_stopwords)
-        self.custom_stopwords = not (stopwords is True and not extra_stopwords)
 
     @staticmethod
     def _normalize(text: str) -> str:
@@ -150,9 +152,18 @@ class TextAnalyzer:
         """Short, content-free identifier recorded in metric provenance."""
         if self.resolved_backend == "whitespace":
             return "whitespace"
-        stopwords = "custom-stopwords" if self.custom_stopwords else (
-            "default-stopwords" if self.stopwords else "no-stopwords")
-        return f"{self.resolved_backend}/{stopwords}/v{ANALYZER_VERSION}"
+        if self.stopwords == DEFAULT_STOPWORDS:
+            stopwords = "default-stopwords"
+        elif not self.stopwords:
+            stopwords = "no-stopwords"
+        else:
+            # Equivalent normalized sets share an identity without recording their contents.
+            encoded = json.dumps(sorted(self.stopwords), separators=(",", ":")).encode()
+            stopwords = "custom-stopwords-" + sha256(encoded).hexdigest()[:16]
+        description = f"{self.resolved_backend}/{stopwords}/v{ANALYZER_VERSION}"
+        if self.resolved_backend == "kiwi":
+            description += f"/kiwi-{version('kiwipiepy')}/model-{version('kiwipiepy-model')}"
+        return description
 
     def tokens(self, text: str) -> list[str]:
         if self.resolved_backend == "whitespace":

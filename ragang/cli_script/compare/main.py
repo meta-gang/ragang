@@ -91,6 +91,8 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
         if interval:
             verdict = "0을 포함하지 않음" if bootstrap.get('excludes_zero') else "0을 포함함(차이 불확실)"
             print(f"    차이의 95% paired bootstrap 구간: [{interval[0]:+g}, {interval[1]:+g}] {verdict}")
+        elif bootstrap.get('note') == 'numeric_range_exceeded':
+            print("    질문별 점수 차이가 수치 표현 범위를 넘어 bootstrap 구간을 계산할 수 없습니다.")
         elif bootstrap.get('note'):
             print("    표본이 적어 bootstrap 구간을 계산하지 않았습니다.")
     for warning in report["warnings"]:

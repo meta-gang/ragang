@@ -33,6 +33,39 @@ def _paired_delta(before, after):
 BOOTSTRAP_RESAMPLES = 2000
 BOOTSTRAP_SEED = 0
 BOOTSTRAP_MIN_SAMPLES = 5
+_BOOTSTRAP_BATCH_DRAWS = 131_072
+
+
+def _bootstrap_interval(differences):
+    import numpy as np
+
+    values = np.asarray(differences, dtype=float)
+    if np.min(values) == np.max(values):
+        return float(values[0]), float(values[0])
+    # Preserve the seeded stream while keeping at most one large sample, or
+    # a bounded batch of smaller samples, in memory at once.
+    batch_size = max(1, _BOOTSTRAP_BATCH_DRAWS // values.size)
+    rng = np.random.default_rng(BOOTSTRAP_SEED)
+    means = np.empty(BOOTSTRAP_RESAMPLES)
+    for start in range(0, BOOTSTRAP_RESAMPLES, batch_size):
+        stop = min(start + batch_size, BOOTSTRAP_RESAMPLES)
+        samples = values[rng.integers(values.size, size=(stop - start, values.size))]
+        with np.errstate(over="ignore", invalid="ignore"):
+            batch_means = samples.mean(axis=1)
+        for i in np.flatnonzero(~np.isfinite(batch_means)):
+            batch_means[i] = _score_mean(samples[i].tolist())
+        means[start:stop] = batch_means
+    # Linear interpolation at the two percentiles. The difference of two
+    # opposite-signed finite endpoints can overflow even when their blend fits.
+    means.sort()
+    def percentile(p):
+        pos = (len(means) - 1) * p
+        lo, hi = float(means[math.floor(pos)]), float(means[math.ceil(pos)])
+        weight = pos - math.floor(pos)
+        if lo < 0 < hi:
+            return (1 - weight) * lo + weight * hi
+        return lo + (hi - lo) * weight
+    return percentile(0.025), percentile(0.975)
 
 
 def _paired_uncertainty(before, after) -> dict:
@@ -56,18 +89,9 @@ def _paired_uncertainty(before, after) -> dict:
     elif not all(map(math.isfinite, differences)):
         bootstrap["note"] = "numeric_range_exceeded"
     else:
-        import numpy as np
-
-        values = np.asarray(differences, dtype=float)
-        rng = np.random.default_rng(BOOTSTRAP_SEED)
-        indices = rng.integers(0, len(values), size=(BOOTSTRAP_RESAMPLES, len(values)))
-        means = values[indices].mean(axis=1)
-        low, high = (float(x) for x in np.percentile(means, [2.5, 97.5]))
-        if math.isfinite(low) and math.isfinite(high):
-            bootstrap["interval"] = [round(low, 6), round(high, 6)]
-            bootstrap["excludes_zero"] = low > 0 or high < 0
-        else:
-            bootstrap["note"] = "numeric_range_exceeded"
+        low, high = _bootstrap_interval(differences)
+        bootstrap["interval"] = [low, high]
+        bootstrap["excludes_zero"] = low > 0 or high < 0
     return {"difference_counts": counts, "bootstrap": bootstrap}
 
 
@@ -338,7 +362,7 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
         metrics.append({
             "stage": stage, "module": module, "metric": metric, "unit": unit,
             "baseline": before, "candidate": after,
-            "delta": round(delta, 6) if delta is not None else None,
+            "delta": (round(delta, 6) or delta) if delta is not None else None,
             "paired": {"evaluated": count,
                        "baseline_mean": _score_mean(paired_before) if comparable else None,
                        "candidate_mean": _score_mean(paired_after) if comparable else None,
