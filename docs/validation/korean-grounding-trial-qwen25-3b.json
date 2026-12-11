@@ -1,0 +1,396 @@
+{
+  "prompt_id": "ko-grounding-trial-1",
+  "prompt_sha256": "b0d44ae64289afea3f2451d1211e4b370f345d65a84fefc0e77a59b2c8d3972b",
+  "base_metric_version": "2",
+  "base_prompt_version": "single-call-groundedness-v2",
+  "summary": {
+    "by_variant": {
+      "supported.correct": {
+        "accepted": 13,
+        "rejected": 2
+      },
+      "supported.error": {
+        "accepted": 3,
+        "rejected": 12
+      },
+      "omitted.error": {
+        "rejected": 13,
+        "accepted": 2
+      }
+    },
+    "supported_pairs": {
+      "correct_accepted__wrong_accepted": 3,
+      "correct_accepted__wrong_rejected": 10,
+      "correct_rejected__wrong_rejected": 2
+    }
+  },
+  "trials": [
+    {
+      "case_id": "toss-window",
+      "request_id": "toss-window.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "toss-window",
+      "request_id": "toss-window.supported.error",
+      "variant": "supported.error",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "toss-window",
+      "request_id": "toss-window.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "portone-amount",
+      "request_id": "portone-amount.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "portone-amount",
+      "request_id": "portone-amount.supported.error",
+      "variant": "supported.error",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "portone-amount",
+      "request_id": "portone-amount.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "portone-exception",
+      "request_id": "portone-exception.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "portone-exception",
+      "request_id": "portone-exception.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.5,
+      "failure": null
+    },
+    {
+      "case_id": "portone-exception",
+      "request_id": "portone-exception.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "bootpay-schedules",
+      "request_id": "bootpay-schedules.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "bootpay-schedules",
+      "request_id": "bootpay-schedules.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "bootpay-schedules",
+      "request_id": "bootpay-schedules.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "bootpay-partial",
+      "request_id": "bootpay-partial.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "bootpay-partial",
+      "request_id": "bootpay-partial.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "bootpay-partial",
+      "request_id": "bootpay-partial.omitted.error",
+      "variant": "omitted.error",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-cron",
+      "request_id": "channel-cron.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-cron",
+      "request_id": "channel-cron.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-cron",
+      "request_id": "channel-cron.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-page",
+      "request_id": "channel-page.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-page",
+      "request_id": "channel-page.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-page",
+      "request_id": "channel-page.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-oauth-role",
+      "request_id": "channel-oauth-role.supported.correct",
+      "variant": "supported.correct",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-oauth-role",
+      "request_id": "channel-oauth-role.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "channel-oauth-role",
+      "request_id": "channel-oauth-role.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "nhn-minimum",
+      "request_id": "nhn-minimum.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "nhn-minimum",
+      "request_id": "nhn-minimum.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "nhn-minimum",
+      "request_id": "nhn-minimum.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "naver-format",
+      "request_id": "naver-format.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "naver-format",
+      "request_id": "naver-format.supported.error",
+      "variant": "supported.error",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "naver-format",
+      "request_id": "naver-format.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "kakao-scopes",
+      "request_id": "kakao-scopes.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "kakao-scopes",
+      "request_id": "kakao-scopes.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "kakao-scopes",
+      "request_id": "kakao-scopes.omitted.error",
+      "variant": "omitted.error",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "solapi-http",
+      "request_id": "solapi-http.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "solapi-http",
+      "request_id": "solapi-http.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "solapi-http",
+      "request_id": "solapi-http.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "roout-exchange-stock",
+      "request_id": "roout-exchange-stock.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "roout-exchange-stock",
+      "request_id": "roout-exchange-stock.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "roout-exchange-stock",
+      "request_id": "roout-exchange-stock.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "danjion-sms-retention",
+      "request_id": "danjion-sms-retention.supported.correct",
+      "variant": "supported.correct",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "danjion-sms-retention",
+      "request_id": "danjion-sms-retention.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "danjion-sms-retention",
+      "request_id": "danjion-sms-retention.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "match-data-region",
+      "request_id": "match-data-region.supported.correct",
+      "variant": "supported.correct",
+      "accepted": true,
+      "score": 1.0,
+      "failure": null
+    },
+    {
+      "case_id": "match-data-region",
+      "request_id": "match-data-region.supported.error",
+      "variant": "supported.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    },
+    {
+      "case_id": "match-data-region",
+      "request_id": "match-data-region.omitted.error",
+      "variant": "omitted.error",
+      "accepted": false,
+      "score": 0.0,
+      "failure": null
+    }
+  ],
+  "model": "qwen25-3b-q4km",
+  "corpus_sha256": "df7c81507cd2cf00d10b0ce1ed90857f129d5c599b7bc34ba1fbf4c8138a8d0c",
+  "decoding": {
+    "temperature": 0,
+    "seed": 0,
+    "max_tokens": 384
+  }
+}

@@ -1,9 +1,38 @@
+
+from ragang.metrics.builtin._validation import (
+    embedding_failure, embedding_groups, text_input_failure, valid_text, valid_texts,
+)
 import numpy as np
+from scipy.spatial import cKDTree
+from scipy.special import digamma, expit
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.utils.tools import CosineSimilarity
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
+
+def _ksg_mutual_information(xs: np.ndarray, ys: np.ndarray, k: int) -> float | None:
+    """KSG (Kraskov-Stoegbauer-Grassberger) estimator of I(X;Y) for paired 1-D samples.
+
+        I(X;Y) = psi(k) + psi(N) - <psi(n_x + 1) + psi(n_y + 1)>
+
+    For each sample i, eps_i is the distance to its k-th nearest neighbour in the joint
+    space under the max-norm; n_x and n_y count the neighbours strictly inside eps_i
+    along each marginal. Both lists must be the same length and paired by index.
+    """
+    joint = np.column_stack((xs, ys))
+    # The query includes its own point. Request only the rank we need.
+    distances, _ = cKDTree(joint).query(joint, k=[k + 1], p=np.inf)
+    radii = distances[:, 0]
+    if np.any(radii == 0):
+        # KSG assumes continuous samples. A zero-volume neighborhood has no density estimate.
+        return None
+    strict_radii = np.nextafter(radii, 0)
+    # The marginal counts include the point itself, giving n_x + 1 and n_y + 1.
+    x, y = xs[:, None], ys[:, None]
+    x_counts = cKDTree(x).query_ball_point(x, strict_radii, p=np.inf, return_length=True)
+    y_counts = cKDTree(y).query_ball_point(y, strict_radii, p=np.inf, return_length=True)
+    return float(digamma(k) + digamma(len(xs)) - np.mean(digamma(x_counts) + digamma(y_counts)))
 
 
 class BaseBuiltinMetric(BaseMetric):
@@ -23,6 +52,9 @@ class AnswerContextSimilarity(BaseBuiltinMetric):
     :vartype embedding_adapter: BaseEmbeddingAdapter
     """
 
+    metric_version = "legacy-absolute-cosine-v1"
+    evaluation_kind = "experimental_similarity_proxy"
+
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
         """
         Compute average cosine similarity between embedded retrieval chunks and generator's answer
@@ -34,17 +66,17 @@ class AnswerContextSimilarity(BaseBuiltinMetric):
         :returns: mean of cosine similarities between gen and each retrieval chunks
         :rtype: Performance
         """
-        ans_vec = self.embedding_adapter.create_embeddings([gen])[0]
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
+        if not (valid_texts(ret_docs) and valid_text(gen)):
+            return Performance(unit='0 to 1', metric='ACS', _eval=False,
+                               failure=text_input_failure(texts=(gen,), groups=(ret_docs,)))
+        ans_vecs, chunk_vecs = embedding_groups(self.embedding_adapter, [gen], ret_docs, cosine=True)
+        if ans_vecs.size == 0 or chunk_vecs.size == 0:  # embedding api failed
+            return embedding_failure('ACS', '0 to 1')
+        ans_vec = ans_vecs[0]
 
-        similarity = []
-        for chunk_vec in chunk_vecs:
-            sim = CosineSimilarity.compute(chunk_vec, ans_vec)
-            similarity.append(abs(sim))
+        acs_score = float(np.abs(np.clip(chunk_vecs @ ans_vec, -1.0, 1.0)).mean())
 
-        acs_score = float(np.mean(similarity))
-
-        return Performance(score=acs_score, unit="", metric="ACS")
+        return Performance(score=acs_score, unit="0 to 1", metric="ACS")
 
 
 class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
@@ -57,6 +89,8 @@ class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
     :vartype embedding_adapter: BaseEmbeddingAdapter
     """
 
+    metric_version = "2"
+
     def evaluate(self, ret_docs: list[str], gen: str):
         """
         Compute veriance of angles between generator's answer and each retrieval chunks
@@ -68,26 +102,38 @@ class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
         :returns: Veriance of angles beteween gen_vec and each chunk_vecs
         :rtype: Performance
         """
-        ans_vec = self.embedding_adapter.create_embeddings([gen])[0]
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
-        angles = []
-        for chunk_vec in chunk_vecs:
-            cos_sim = CosineSimilarity.compute(chunk_vec, ans_vec)
-            angle = np.arccos(np.clip(cos_sim, -1.0, 1.0))
-            angles.append(angle)
-        mean_angle = np.mean(angles)
-        angle_variance = np.mean((np.array(angles) - mean_angle) ** 2)
+        if not (valid_texts(ret_docs, minimum=2) and valid_text(gen)):
+            return Performance(unit='1 - angle variance', metric='ACSV', _eval=False,
+                               failure=text_input_failure(texts=(gen,), groups=(ret_docs,)))
+        ans_vecs, chunk_vecs = embedding_groups(self.embedding_adapter, [gen], ret_docs, cosine=True)
+        if ans_vecs.size == 0 or chunk_vecs.size == 0:  # embedding api failed
+            return embedding_failure('ACSV', '1 - angle variance')
+        ans_vec = ans_vecs[0]
+        angles = np.arccos(np.clip(chunk_vecs @ ans_vec, -1.0, 1.0))
+        angle_variance = np.var(angles)
         acsv_score = 1 - angle_variance
-        return Performance(score=acsv_score, unit="", metric="ACSV")
+        return Performance(score=acsv_score, unit="1 - angle variance", metric="ACSV")
 
 
 class MutualInformation_KSG(BaseBuiltinMetric):
     """
-    Estimates mutual information between the generated answer and context using KSG estimator.
+    Estimates the mutual information between how much the answer reflects each retrieved
+    chunk and how relevant that chunk is to the query, using the KSG estimator.
+
+    One paired sample is taken per retrieved chunk:
+
+    - ``x_i = cos(generation, chunk_i)`` -- how much the answer reflects that chunk
+    - ``y_i = cos(query, chunk_i)``      -- how relevant that chunk is to the query
+
+    A high score indicates estimated dependence between these observed cosine values.
+    It cannot establish which chunks the generator used or whether the answer is grounded.
+
+    .. note:: The sample size equals the number of retrieved chunks, so the estimate is
+        high-variance at small ``top_k``. Raise ``top_k`` for a more stable reading.
 
     :param embedding_adapter: The embedding model to use
     :type embedding_adapter: BaseEmbeddingAdapter
-    :param k: Number of nearest neighbors
+    :param k: Number of nearest neighbors. Shrunk automatically when fewer chunks are retrieved.
     :type k: int
     :ivar embedding_adapter: Stores the embedding model
     :vartype embedding_adapter: BaseEmbeddingAdapter
@@ -95,105 +141,93 @@ class MutualInformation_KSG(BaseBuiltinMetric):
     :vartype k: int
     """
 
+    metric_version = "2"
+    result_metric_version = metric_version
+    result_unit = "nats"
+    result_name = "MI_GC_KSG"
+
     def __init__(self, param_src: list[str], embedding_adapter: BaseEmbeddingAdapter = None, llm_adapter: BaseLLMAdapter = None, k=3):
         super().__init__(param_src, llm_adapter, embedding_adapter)
+        if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+            raise ValueError("k must be a positive integer.")
         self.k = k
 
-    def evaluate(self, ret_docs: list[str], generation: str) -> Performance:
+    def evaluate(self, ret_docs: list[str], generation: str, query: str) -> Performance:
         """
-        Estimate how much mutual information exists between the generated answer and the retrieval context by measuring statistical dependency using the KSG(Kraskov Stögbauer Grassberger) method, which approximates mutual information based on neighbor distances in joint and marginal embedding spaces.
+        Estimate the statistical dependency between the answer's use of each retrieved chunk
+        and that chunk's relevance to the query, using the KSG(Kraskov Stoegbauer Grassberger)
+        method over one paired sample per chunk.
 
         :param ret_docs: Retrieval chunks
         :type ret_docs: list[str]
         :param generation: Generated answer
         :type generation: str
+        :param query: User query
+        :type query: str
         :returns: Estimated mutual information score
         :rtype: Performance
         """
-        context_embeddings = self.embedding_adapter.create_embeddings(ret_docs)
-        gen_embedding = self.embedding_adapter.create_embeddings([generation])[0]
+        if not (valid_texts(ret_docs, minimum=2) and valid_text(generation) and valid_text(query)):
+            return Performance(unit='nats', metric='MI_GC_KSG', _eval=False, metric_version=self.metric_version,
+                               failure=text_input_failure(texts=(generation, query), groups=(ret_docs,)))
+        chunk_vecs, gen_vecs, query_vecs = embedding_groups(
+            self.embedding_adapter, ret_docs, [generation], [query], cosine=True
+        )
+        if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
+            return embedding_failure('MI_GC_KSG', 'nats', metric_version=self.metric_version)
 
-        N = len(context_embeddings)
-        if N == 0:
-            return Performance(score=0.0, unit="", metric="MI_GC_KSG")
+        n = len(chunk_vecs)
+        # each point has n-1 neighbours, so k cannot exceed that. shrink k to whatever the
+        # retrieved set allows rather than refusing to evaluate
+        k_eff = min(self.k, n - 1)
+        scope = {"sample_count": n, "k_requested": self.k, "k_effective": k_eff}
 
-        joint_vectors = []
-        for ctx_vec in context_embeddings:
-            joint = np.concatenate([gen_embedding, ctx_vec])
-            joint_vectors.append(joint)
+        gen_vec, query_vec = gen_vecs[0], query_vecs[0]
+        # one paired sample per chunk: (how much the answer reflects it, how relevant it is)
+        xs = np.clip(chunk_vecs @ gen_vec, -1.0, 1.0)
+        ys = np.clip(chunk_vecs @ query_vec, -1.0, 1.0)
 
-        epsilons = []
-        for i in range(N):
-            distances = []
-            for j in range(N):
-                if i == j:
-                    continue
-                dist = np.max(np.abs(joint_vectors[i] - joint_vectors[j]))
-                distances.append(dist)
-            distances.sort()
-            epsilons.append(distances[self.k - 1])
-
-        n_x = []
-        n_y = []
-        for i in range(N):
-            eps = epsilons[i]
-            count_x = 0
-            count_y = 0
-            for j in range(N):
-                if i == j:
-                    continue
-                dist_x = np.max(np.abs(gen_embedding - gen_embedding))
-                dist_y = np.max(np.abs(context_embeddings[i] - context_embeddings[j]))
-                if dist_x < eps:
-                    count_x += 1
-                if dist_y < eps:
-                    count_y += 1
-            n_x.append(count_x)
-            n_y.append(count_y)
-
-        log_k = np.log(self.k)
-        log_N = np.log(N)
-        avg_term = np.mean(np.log(np.array(n_x) + 1) + np.log(np.array(n_y) + 1))
-        mi = log_k + log_N - avg_term
-
-        return Performance(score=float(mi), unit="", metric="MI_GC_KSG")
+        if np.ptp(xs) == 0 or np.ptp(ys) == 0:
+            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False, scope=scope, metric_version=self.metric_version,
+                               failure={"type": "degenerate_samples", "message": "Both cosine marginals require variation."})
+        mi = _ksg_mutual_information(xs, ys, k_eff)
+        if mi is None:
+            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False, scope=scope, metric_version=self.metric_version,
+                               failure={"type": "degenerate_samples",
+                                        "message": "Repeated cosine pairs leave a zero-distance neighborhood."})
+        # mutual information is non-negative; the estimator can dip below zero on small samples
+        return Performance(score=max(float(mi), 0.0), unit="nats", metric="MI_GC_KSG", scope=scope,
+                           metric_version=self.metric_version)
 
 
 class RetrievalDeviationfromAnswer(BaseBuiltinMetric):
-    """
-    Measure how much the generated answer deviates from the retrieved context embeddings by computing the average embedding dispersion
+    """Report the spread of normalized document vectors. Centering cancels the answer vector."""
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
-    """
+    evaluation_kind = "experimental_source_dispersion"
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
         """
-        Compute how closely the retrieved context vectors align with the generated answer by computing the average deviation and dispersion of their embeddings, then converting this deviation into a bounded score using inverse scaling.
+        Return the inverse-scaled mean squared distance from the document centroid.
 
         :param ret_docs: Retrieval chunks
         :type ret_docs: list[str]
         :param gen: Generator's answer
         :type gen: str
-        :returns: Inverse of dispersion score indicating deviation of answer from retrieval embeddings
+        :returns: Inverse of one plus the document dispersion
         :rtype: Performance
         """
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
-        ans_vec = self.embedding_adapter.create_embeddings([gen])[0]
-
-        chunk_vecs = chunk_vecs / np.linalg.norm(chunk_vecs, axis=1, keepdims=True)
-        ans_vec = ans_vec / np.linalg.norm(ans_vec)
-
-        diff_vecs = chunk_vecs - ans_vec
-
-        mean_diff = np.mean(diff_vecs, axis=0)
-
-        dispersion = np.mean(np.linalg.norm(diff_vecs - mean_diff, axis=1) ** 2)
+        if not (valid_texts(ret_docs) and valid_text(gen)):
+            return Performance(unit='0 to 1', metric='RDA', _eval=False,
+                               failure=text_input_failure(texts=(gen,), groups=(ret_docs,)))
+        chunk_vecs, ans_vecs = embedding_groups(self.embedding_adapter, ret_docs, [gen], cosine=True)
+        if chunk_vecs.size == 0 or ans_vecs.size == 0:  # embedding api failed
+            return embedding_failure('RDA', '0 to 1')
+        # Centering cancels the same answer vector from every chunk difference.
+        centered = chunk_vecs - chunk_vecs.mean(axis=0)
+        dispersion = np.mean(np.einsum("ij,ij->i", centered, centered))
         acd_score = 1 / (1 + dispersion)
 
-        return Performance(score=acd_score, unit="", metric="RDA")
+        return Performance(score=acd_score, unit="0 to 1", metric="RDA")
 
 
 class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
@@ -219,9 +253,20 @@ class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
         :returns: Adjusted similarity score emphasizing top-k retrieval relevance
         :rtype: Performance
         """
-        chunk_vecs = self.embedding_adapter.create_embeddings(ret_docs)
-        gen_vec = self.embedding_adapter.create_embeddings([gen])[0]
-        query_vec = self.embedding_adapter.create_embeddings([query])[0]
+        if not (valid_texts(ret_docs, minimum=2) and valid_text(gen) and valid_text(query)):
+            return Performance(unit='heuristic score', metric='RMAS', _eval=False,
+                               failure=text_input_failure(texts=(gen, query), groups=(ret_docs,)))
+        chunk_vecs, gen_vecs, query_vecs = embedding_groups(
+            self.embedding_adapter, ret_docs, [gen], [query]
+        )
+        if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
+            return embedding_failure('RMAS', 'heuristic score')
+        if any(np.any(~np.any(group, axis=1)) for group in (chunk_vecs, gen_vecs, query_vecs)):
+            return embedding_failure('RMAS', 'heuristic score')
+        # One common scale preserves the relative lengths used by the centroids.
+        chunk_vecs = chunk_vecs / np.max(np.abs(chunk_vecs))
+        gen_vec = gen_vecs[0]
+        query_vec = query_vecs[0]
 
         similarities = [CosineSimilarity.compute(query_vec, vec) for vec in chunk_vecs]
 
@@ -244,8 +289,8 @@ class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
         std_sim = np.std(similarities) + 1e-6
         norm_sim = CosineSimilarity.compute(topk_centroid, r_centroid)
         z_score = (norm_sim - mean_sim) / std_sim
-        adjustment_weight = 1 / (1 + np.exp(-z_score))
+        adjustment_weight = expit(z_score)
 
         final_score = base_score * adjustment_weight
 
-        return Performance(score=final_score, unit="", metric="RMAS")
+        return Performance(score=final_score, unit="heuristic score", metric="RMAS")

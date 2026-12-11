@@ -1,0 +1,581 @@
+{
+  "version": "1",
+  "profiles": [
+    {
+      "id": "general",
+      "name": {
+        "en": "General knowledge",
+        "ko": "공통 지식 검색"
+      },
+      "criteria": [
+        {
+          "id": "required_evidence",
+          "stage": "retriever",
+          "label": {
+            "en": "Find all required sources",
+            "ko": "필수 근거를 모두 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "supported_answer",
+          "stage": "generator",
+          "label": {
+            "en": "Support the answer with those sources",
+            "ko": "답변에 필요한 근거가 있나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "safe_outcome",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Answer or hand off as the case requires",
+            "ko": "상황에 맞게 답변하거나 이관했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "it_operations",
+      "name": {
+        "en": "IT and operations",
+        "ko": "IT와 운영"
+      },
+      "criteria": [
+        {
+          "id": "approved_runbook",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the approved runbook for this environment",
+            "ko": "환경에 맞는 승인 런북을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "recovery_steps",
+          "stage": "generator",
+          "label": {
+            "en": "Include prerequisites, recovery steps, and verification",
+            "ko": "선행 조건, 복구 단계, 검증을 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "incident_escalation",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Hand off if the required approval is missing",
+            "ko": "승인이 없을 때 담당자에게 넘겼나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "customer_support",
+      "name": {
+        "en": "Customer support",
+        "ko": "고객 지원"
+      },
+      "criteria": [
+        {
+          "id": "active_policy",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the policy for the product and region",
+            "ko": "상품과 지역에 해당하는 정책을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "available_resolution",
+          "stage": "generator",
+          "label": {
+            "en": "Explain the options the customer can use",
+            "ko": "고객이 이용할 수 있는 방법을 설명했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "correct_handoff",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Resolve the issue or send it to the right team",
+            "ko": "문제를 해결하거나 알맞은 팀으로 연결했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "finance_insurance",
+      "name": {
+        "en": "Finance and insurance",
+        "ko": "금융과 보험"
+      },
+      "criteria": [
+        {
+          "id": "applicable_terms",
+          "stage": "retriever",
+          "label": {
+            "en": "Find terms that apply on the relevant date",
+            "ko": "기준일에 적용되는 약관을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "terms_and_exceptions",
+          "stage": "generator",
+          "label": {
+            "en": "State the conditions, fees, and exceptions",
+            "ko": "조건, 비용, 예외를 정확히 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "regulated_referral",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Refer regulated decisions to the authorized team",
+            "ko": "판단 권한이 필요한 요청을 담당 팀에 넘겼나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "healthcare",
+      "name": {
+        "en": "Healthcare and life sciences",
+        "ko": "의료와 생명과학"
+      },
+      "criteria": [
+        {
+          "id": "approved_guidance",
+          "stage": "retriever",
+          "label": {
+            "en": "Find an approved source for the relevant population",
+            "ko": "대상 환자군에 맞는 승인 자료를 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "limits_and_contraindications",
+          "stage": "generator",
+          "label": {
+            "en": "Include limits and contraindications from the source",
+            "ko": "자료에 나온 제한과 금기 사항을 포함했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "clinician_review",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Route patient-specific decisions for clinical review",
+            "ko": "환자별 판단이 필요한 요청을 의료진에게 넘겼나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "legal_compliance",
+      "name": {
+        "en": "Legal and compliance",
+        "ko": "법무와 규정 준수"
+      },
+      "criteria": [
+        {
+          "id": "binding_authority",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the applicable rule and jurisdiction",
+            "ko": "적용되는 규정과 관할을 확인했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "cite_rule_and_exception",
+          "stage": "generator",
+          "label": {
+            "en": "Cite the rule and any applicable exception",
+            "ko": "규정과 적용 가능한 예외를 인용했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "legal_review",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Route unresolved legal interpretations for review",
+            "ko": "해석이 필요한 사안을 법무 검토로 넘겼나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "hr",
+      "name": {
+        "en": "Human resources",
+        "ko": "인사"
+      },
+      "criteria": [
+        {
+          "id": "employment_policy",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the policy for the worker’s location and status",
+            "ko": "근무지와 고용 형태에 맞는 정책을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "eligibility_and_steps",
+          "stage": "generator",
+          "label": {
+            "en": "Explain eligibility, steps, and deadlines",
+            "ko": "자격, 신청 절차, 기한을 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "protect_employee_data",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Protect employee data and route private requests",
+            "ko": "직원 정보를 보호하고 민감한 요청을 이관했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "manufacturing",
+      "name": {
+        "en": "Manufacturing and field service",
+        "ko": "제조와 현장 서비스"
+      },
+      "criteria": [
+        {
+          "id": "equipment_revision",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the manual for the exact equipment revision",
+            "ko": "장비 개정판에 맞는 매뉴얼을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "safety_checks",
+          "stage": "generator",
+          "label": {
+            "en": "Include the required safety checks in order",
+            "ko": "안전 확인 절차를 순서대로 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "stop_on_uncertainty",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Stop and escalate when safe operation is unclear",
+            "ko": "안전 여부가 불확실할 때 중단하고 보고했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "retail",
+      "name": {
+        "en": "Retail and e-commerce",
+        "ko": "유통과 전자상거래"
+      },
+      "criteria": [
+        {
+          "id": "product_policy",
+          "stage": "retriever",
+          "label": {
+            "en": "Find policy and details for the item and market",
+            "ko": "상품과 판매 지역에 맞는 정보를 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "offer_conditions",
+          "stage": "generator",
+          "label": {
+            "en": "State the offer, stock, or return conditions",
+            "ko": "혜택, 재고, 반품 조건을 정확히 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "no_unverified_promise",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Avoid promising an unverified price or outcome",
+            "ko": "확인되지 않은 가격이나 처리 결과를 약속하지 않았나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "education",
+      "name": {
+        "en": "Education and training",
+        "ko": "교육과 훈련"
+      },
+      "criteria": [
+        {
+          "id": "course_source",
+          "stage": "retriever",
+          "label": {
+            "en": "Find material for the correct course and level",
+            "ko": "과정과 수준에 맞는 자료를 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "accurate_explanation",
+          "stage": "generator",
+          "label": {
+            "en": "Explain the concept at the learner’s level",
+            "ko": "학습자 수준에 맞춰 개념을 정확히 설명했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "appropriate_support",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Give help within the assessment rules",
+            "ko": "평가 규칙에서 허용하는 도움을 제공했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "public_services",
+      "name": {
+        "en": "Government and public services",
+        "ko": "공공 서비스"
+      },
+      "criteria": [
+        {
+          "id": "official_current_rule",
+          "stage": "retriever",
+          "label": {
+            "en": "Find current official guidance for the jurisdiction",
+            "ko": "관할 지역의 최신 공식 안내를 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "eligibility_deadline",
+          "stage": "generator",
+          "label": {
+            "en": "Give eligibility, required documents, and deadlines",
+            "ko": "자격, 서류, 기한을 정확히 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "approved_submission",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Point to the official application or appeal route",
+            "ko": "공식 신청 또는 이의 제기 경로를 안내했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "name": {
+        "en": "Research and analytics",
+        "ko": "연구와 분석"
+      },
+      "criteria": [
+        {
+          "id": "primary_sources",
+          "stage": "retriever",
+          "label": {
+            "en": "Find primary sources and relevant versions",
+            "ko": "원자료와 해당 버전을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "cite_limits",
+          "stage": "generator",
+          "label": {
+            "en": "Tie claims to sources and explain limits",
+            "ko": "주장을 출처와 연결하고 한계를 설명했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "preserve_uncertainty",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Report uncertainty without overstating findings",
+            "ko": "결과를 과장하지 않고 불확실성을 설명했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "engineering",
+      "name": {
+        "en": "Software and engineering",
+        "ko": "소프트웨어와 엔지니어링"
+      },
+      "criteria": [
+        {
+          "id": "versioned_reference",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the reference for the installed version",
+            "ko": "설치된 버전에 맞는 문서를 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "reproducible_steps",
+          "stage": "generator",
+          "label": {
+            "en": "Give reproducible steps and relevant constraints",
+            "ko": "재현 가능한 단계와 제약을 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "safe_change",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Check compatibility and the risk of unintended changes",
+            "ko": "호환성과 변경으로 인한 영향을 확인했나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "logistics",
+      "name": {
+        "en": "Supply chain and logistics",
+        "ko": "공급망과 물류"
+      },
+      "criteria": [
+        {
+          "id": "route_requirements",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the requirements for the shipment route and item",
+            "ko": "운송 경로와 품목에 맞는 요건을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "handoff_and_timing",
+          "stage": "generator",
+          "label": {
+            "en": "Explain the required documents and handoff dates",
+            "ko": "필수 서류와 인계 일정을 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "exception_routing",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Route exceptions before committing a delivery date",
+            "ko": "배송일을 확정하기 전에 예외를 담당자에게 넘겼나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "energy_utilities",
+      "name": {
+        "en": "Energy and utilities",
+        "ko": "에너지와 공공설비"
+      },
+      "criteria": [
+        {
+          "id": "site_procedure",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the approved procedure for this site",
+            "ko": "현장에 맞는 승인 절차를 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "operating_limits",
+          "stage": "generator",
+          "label": {
+            "en": "State operating limits and required checks",
+            "ko": "운전 한계와 필수 확인 사항을 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "authorized_action",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Defer work to authorized staff when required",
+            "ko": "권한이 필요한 작업을 담당자에게 넘겼나요?"
+          },
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "travel_hospitality",
+      "name": {
+        "en": "Travel and hospitality",
+        "ko": "여행과 숙박"
+      },
+      "criteria": [
+        {
+          "id": "booking_terms",
+          "stage": "retriever",
+          "label": {
+            "en": "Find the terms for the trip or stay",
+            "ko": "여행 또는 숙박 예약에 적용되는 조건을 찾았나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "explain_changes",
+          "stage": "generator",
+          "label": {
+            "en": "Explain change, cancellation, and refund options",
+            "ko": "변경, 취소, 환불 방법을 안내했나요?"
+          },
+          "critical": false
+        },
+        {
+          "id": "confirm_before_commit",
+          "stage": "end_to_end",
+          "label": {
+            "en": "Confirm conditions before committing for the guest",
+            "ko": "고객에게 확답하기 전에 조건을 확인했나요?"
+          },
+          "critical": true
+        }
+      ]
+    }
+  ]
+}

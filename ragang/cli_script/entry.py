@@ -5,6 +5,9 @@ from .show import run as show_run
 from .init import run as init_run
 from .gen import run as gen_run
 from .run import run as run_run
+from .compare import run as compare_run
+from .observe import run as observe_run
+from ragang.calibration import configure_parser as configure_calibration
 
 
 def main():
@@ -19,14 +22,35 @@ def main():
     # $ ragang show -Q <query_id>
     parser_show = subparsers.add_parser("show", help="Visualize RAGANG project")
     parser_show.add_argument('-F', '--flow', action='store', type=str, help="flow id to run", dest='flow_id', required=True)
+    parser_show.add_argument('--history-only', action='store_true', help="Follow saved results without loading a RAG pipeline")
+    parser_show.add_argument('--port', type=int, default=8080, help="Local dashboard port (WebSocket uses the next port)")
     parser_show.set_defaults(func=show_run)
+
+    parser_observe = subparsers.add_parser("observe", help="Evaluate requests already served by an external RAG")
+    parser_observe.add_argument("-F", "--flow", dest="flow_id", required=True)
+    parser_observe.add_argument("--input", required=True, help="UTF-8 JSONL observation file")
+    parser_observe.add_argument("--follow", action="store_true", help="Keep evaluating new records as they arrive")
+    parser_observe.add_argument("--metrics", help="Trusted local Python file defining metrics()")
+    parser_observe.add_argument("--storage", choices=("auto", "sqlite", "json"), default="auto",
+                                help="Use SQLite for new flows and retain existing JSON histories by default")
+    parser_observe.set_defaults(func=observe_run)
+
+    configure_calibration(subparsers.add_parser("calibrate", help="Check a local judge against labeled RAG requests"))
 
     # $ ragang run
     parser_run = subparsers.add_parser("run", help="Run RAGANG project at cli ")
     parser_run.add_argument('-F', '--flow', action='store', type=str, help="flow id to run", dest='flow_id')
     parser_run.add_argument('-Q', '--query', action='store', type=str, help="query file path from datas/queries/ to run", dest='query_path', required=True)
-    parser_run.add_argument('--no-save', action='store_false', help="don't save the results", dest='x_save', default=False)
+    parser_run.add_argument('--no-save', action='store_false', help="don't save the results", dest='save', default=True)
     parser_run.set_defaults(func=run_run)
+
+    # $ ragang compare -F <flow_id> [--baseline <ts> --candidate <ts>]
+    parser_compare = subparsers.add_parser("compare", help="Compare two saved evaluation runs")
+    parser_compare.add_argument('-F', '--flow', action='store', type=str, help="flow id to compare", dest='flow_id', required=True)
+    parser_compare.add_argument('--baseline', action='store', type=str, help="baseline history timestamp")
+    parser_compare.add_argument('--candidate', action='store', type=str, help="candidate history timestamp")
+    parser_compare.add_argument('--json', action='store_true', help="print structured JSON", dest='json_output')
+    parser_compare.set_defaults(func=compare_run)
 
     # $ ragang query-gen
     parser_gen = subparsers.add_parser("query-gen", help="Generate new test queries")

@@ -1,0 +1,15 @@
+{
+  "profiles": [{
+    "id": "refund_support",
+    "version": "1",
+    "name": {"en": "Refund policy", "ko": "환불 정책"},
+    "criteria": [
+      {"id": "current_policy", "stage": "retriever", "critical": true,
+       "label": {"en": "Retrieved the approved refund policy version", "ko": "승인된 환불 정책 버전을 찾았나요?"}},
+      {"id": "refund_window", "stage": "generator", "critical": true,
+       "label": {"en": "Quoted the approved refund period", "ko": "승인된 환불 기간을 안내했나요?"}},
+      {"id": "resolution_allowed", "stage": "end_to_end", "critical": false,
+       "label": {"en": "The service authorized this resolution", "ko": "서비스가 이 처리를 승인했나요?"}}
+    ]
+  }]
+}

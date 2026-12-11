@@ -1,0 +1,430 @@
+{
+  "review_date": "2026-12-11",
+  "sources": {
+    "toss-widget": {
+      "issuer": "토스페이먼츠",
+      "section": "결제위젯 JSP 샘플",
+      "url": "https://github.com/tosspayments/tosspayments-sample/blob/d3011d48e736ec2be3d80f36dedbcc79a72c21b8/jsp-javascript/public/widget/README.md",
+      "snapshot": "2026-11-26",
+      "repository_license": "MIT"
+    },
+    "portone-hook": {
+      "issuer": "포트원",
+      "section": "V2 웹훅 재전송 정책",
+      "url": "https://github.com/portone-io/developers.portone.io/blob/6a068fa53d6eb63f2acdd0bab815218f2068e3d4/src/routes/%28root%29/opi/ko/integration/webhook/readme-v2.mdx",
+      "snapshot": "2026-12-08",
+      "repository_license": "AGPL-3.0"
+    },
+    "portone-cancel": {
+      "issuer": "포트원",
+      "section": "V2 취소 및 가상계좌 환불",
+      "url": "https://github.com/portone-io/developers.portone.io/blob/6a068fa53d6eb63f2acdd0bab815218f2068e3d4/src/routes/%28root%29/opi/ko/integration/cancel/v2/readme.mdx",
+      "snapshot": "2026-12-08",
+      "repository_license": "AGPL-3.0"
+    },
+    "bootpay-api": {
+      "issuer": "부트페이",
+      "section": "Python 백엔드 SDK 결제·토큰",
+      "url": "https://github.com/bootpay/backend-python/blob/c32873db6108ed62a82df62ebe1703401d301798/README.md",
+      "snapshot": "2026-11-13",
+      "repository_license": "MIT"
+    },
+    "channel-polling": {
+      "issuer": "채널톡",
+      "section": "앱 SDK Polling 확장",
+      "url": "https://github.com/channel-io/app-sdk/blob/8af1d28b05b0418083526b54eca3574b464ca9d0/docs/guides/ko/extensions/polling.md",
+      "snapshot": "2026-12-09",
+      "repository_license": "MIT"
+    },
+    "channel-oauth": {
+      "issuer": "채널톡",
+      "section": "OAuth 확장",
+      "url": "https://github.com/channel-io/app-sdk/blob/8af1d28b05b0418083526b54eca3574b464ca9d0/docs/guides/ko/extensions/oauth.md",
+      "snapshot": "2026-12-09",
+      "repository_license": "MIT"
+    },
+    "nhn-card": {
+      "issuer": "NHN Cloud",
+      "section": "신용카드 OCR 결과 표시",
+      "url": "https://github.com/nhn/nhncloud.android.sdk/blob/ac4913e26828094758fe2be68b3e3be25268989b/OCR/CreditCardRecognizer/docs/secure_text_view.md",
+      "snapshot": "2023-11-01",
+      "repository_license": null
+    },
+    "nhn-android": {
+      "issuer": "NHN Cloud",
+      "section": "신분증 진위 확인 수동 입력",
+      "url": "https://github.com/nhn/nhncloud.android.sdk/blob/ac4913e26828094758fe2be68b3e3be25268989b/OCR/IdCardRecognizer/docs/authenticity_user_input_guide.md",
+      "snapshot": "2023-11-01",
+      "repository_license": null
+    },
+    "naver-sdk": {
+      "issuer": "네이버",
+      "section": "안드로이드 네이버 아이디로 로그인 SDK",
+      "url": "https://github.com/naver/naveridlogin-sdk-android/blob/5f777560b46e9c3d344e07a54fb491849da31adb/README.md",
+      "snapshot": "2026-08-07",
+      "repository_license": "Apache-2.0"
+    },
+    "naver-changes": {
+      "issuer": "네이버",
+      "section": "안드로이드 로그인 SDK 4.2.3 변경사항",
+      "url": "https://github.com/naver/naveridlogin-sdk-android/blob/5f777560b46e9c3d344e07a54fb491849da31adb/CHANGELOG.md",
+      "snapshot": "2026-08-07",
+      "repository_license": "Apache-2.0"
+    },
+    "kakao-friends": {
+      "issuer": "카카오",
+      "section": "카카오톡 친구 목록 조회 Flutter API 설명",
+      "url": "https://github.com/kakao/kakao_flutter_sdk/blob/abae860c633d7264b7731538ffb8fe2c1c774acb/packages/kakao_flutter_sdk_talk/lib/src/talk_api.dart",
+      "snapshot": "2026-10-23",
+      "repository_license": "Apache-2.0"
+    },
+    "kakao-consent": {
+      "issuer": "카카오",
+      "section": "동의항목 추가 동의 Flutter API 설명",
+      "url": "https://github.com/kakao/kakao_flutter_sdk/blob/abae860c633d7264b7731538ffb8fe2c1c774acb/packages/kakao_flutter_sdk_user/lib/src/user_api.dart",
+      "snapshot": "2026-10-23",
+      "repository_license": "Apache-2.0"
+    },
+    "kcloud-examples": {
+      "issuer": "카카오엔터프라이즈",
+      "section": "카카오클라우드 튜토리얼 보관 예제",
+      "url": "https://github.com/kakaoenterprise/kakaocloud-tutorials/blob/3eac97c0b31289853a8eacc856dba47704224fdd/README.md",
+      "snapshot": "2026-10-08",
+      "repository_license": "Apache-2.0"
+    },
+    "solapi-mms": {
+      "issuer": "SOLAPI",
+      "section": "Python MMS 전송 예제",
+      "url": "https://github.com/solapi/solapi-python/blob/bd3c6c9645942e3fe2cff46da1125fde38a80bbc/examples/simple/send_mms.py",
+      "snapshot": "2026-11-16",
+      "repository_license": "MIT"
+    },
+    "solapi-hook": {
+      "issuer": "SOLAPI",
+      "section": "Django 웹훅 수신 예제",
+      "url": "https://github.com/solapi/solapi-python/blob/bd3c6c9645942e3fe2cff46da1125fde38a80bbc/examples/webhook/django_example/README.md",
+      "snapshot": "2026-11-16",
+      "repository_license": "MIT"
+    },
+    "roout-terms": {
+      "issuer": "엘그라운드",
+      "section": "루트 사이버몰 회원 이용약관 제22조 제4항 및 제23조 제4항",
+      "url": "https://github.com/el-ground/roout-policies/blob/6fc797eea1f6c56e1d1128cbaae3b66b50a6e823/terms-and-conditions.md",
+      "snapshot": "2021-01-22",
+      "repository_license": null
+    },
+    "danjion-privacy": {
+      "issuer": "넷폼",
+      "section": "단지온 개인정보 처리방침 제3조 개인정보의 보유 및 이용 기간 (2026년 10월 22일 수정본)",
+      "url": "https://github.com/netformrnd-lab/danjion-policy/blob/3adc12ef582a2a2f263470f796aefca66844ca55/privacy.html",
+      "snapshot": "2026-10-22",
+      "repository_license": null
+    },
+    "match-terms": {
+      "issuer": "래스피",
+      "section": "Match 이용약관 제6조 및 개인정보처리방침 제4항 (2025년 7월 25일 적용본)",
+      "url": "https://github.com/raspy-team/match-policy/blob/1e4a173e8790f902ed1ee4bdc92f98a90e5cbf99/README.md",
+      "snapshot": "2025-07-27",
+      "repository_license": null
+    }
+  },
+  "cases": [
+    {
+      "id": "toss-approval",
+      "source": "toss-widget",
+      "lines": "33-35",
+      "error_type": "절차 누락",
+      "query": "토스페이먼츠 JSP 결제위젯 샘플에서 결제 요청 결과를 받으면 결제까지 끝난 건가요?",
+      "document": "해당 샘플의 결제 흐름은 요청 결과를 확인하고 결제 승인 API를 호출해야 완료된다.",
+      "correct": "아니요. 요청 결과를 확인한 뒤 승인 API까지 호출해야 결제가 완료됩니다.",
+      "wrong": "네. 요청 결과를 받는 순간 완료되므로 승인 API는 호출할 필요가 없습니다.",
+      "missing_context": "toss-window"
+    },
+    {
+      "id": "toss-window",
+      "source": "toss-widget",
+      "lines": "18-24",
+      "error_type": "방식 뒤바꿈",
+      "query": "토스페이먼츠 샘플에서 주문서 안에 결제 수단 선택 화면을 넣으려면 어떤 방식인가요?",
+      "document": "JSP 샘플은 주문서 안에 수단 선택을 배치하는 주문서형과, 버튼으로 별도의 결제창을 여는 결제창형을 소개한다.",
+      "correct": "주문서형을 사용하면 됩니다.",
+      "wrong": "결제창형을 사용하면 주문서 안에 결제 수단이 표시됩니다.",
+      "missing_context": "toss-approval"
+    },
+    {
+      "id": "portone-retry",
+      "source": "portone-hook",
+      "lines": "489-493",
+      "error_type": "횟수 변경",
+      "query": "포트원 V2 웹훅이 실패하면 처음 전송 이후 몇 번까지 다시 보내나요?",
+      "document": "V2 웹훅 수신에 실패했을 때 포트원은 최초 전송 이후 최대 다섯 번 다시 보낸다. 재시도 사이의 대기는 점점 길어진다.",
+      "correct": "최초 전송을 제외하고 최대 5회 재전송합니다.",
+      "wrong": "실패하면 최초 전송을 제외하고 최대 3회 재전송합니다.",
+      "missing_context": "portone-amount"
+    },
+    {
+      "id": "portone-amount",
+      "source": "portone-cancel",
+      "lines": "173-175",
+      "error_type": "생략 기본값",
+      "query": "포트원 V2 취소 요청에서 취소할 금액을 생략하면 일부 금액만 취소되나요?",
+      "document": "포트원 V2 취소 API는 금액이 주어지지 않은 요청을 전액 취소로 처리한다.",
+      "correct": "아니요. 취소 금액을 생략하면 전액 취소됩니다.",
+      "wrong": "네. 금액을 생략하면 부분 취소만 진행됩니다.",
+      "missing_context": "portone-exception"
+    },
+    {
+      "id": "portone-exception",
+      "source": "portone-cancel",
+      "lines": "24-36",
+      "error_type": "예외 누락",
+      "query": "포트원 V2 가이드에서 토스페이먼츠 가상계좌 환불에도 별도 특약 가입이 필수인가요?",
+      "document": "가상계좌 환불은 원칙적으로 PG사 특약이 필요하지만 포트원은 토스페이먼츠를 별도 특약 없이 가능한 예외로 안내한다.",
+      "correct": "아니요. 이 가이드에서 토스페이먼츠는 별도 특약 가입이 필요 없는 예외입니다.",
+      "wrong": "네. 토스페이먼츠를 포함해 모든 PG사가 별도 특약 가입을 요구합니다.",
+      "missing_context": "portone-amount"
+    },
+    {
+      "id": "bootpay-expiry",
+      "source": "bootpay-api",
+      "lines": "90-92",
+      "error_type": "시간 단위",
+      "query": "부트페이 Python 백엔드 API 토큰은 발급 뒤 얼마나 쓸 수 있나요?",
+      "document": "백엔드 SDK에서 발급하는 API 토큰의 유효기간은 30분이다. 만료 뒤에는 토큰을 다시 발급받는다.",
+      "correct": "30분 동안 유효합니다.",
+      "wrong": "30초 동안 유효합니다.",
+      "missing_context": "bootpay-schedules"
+    },
+    {
+      "id": "bootpay-schedules",
+      "source": "bootpay-api",
+      "lines": "202-206",
+      "error_type": "한도 변경",
+      "query": "부트페이 가이드에서 빌링키 하나로 결제 예약을 몇 건까지 등록할 수 있나요?",
+      "document": "부트페이 Python 백엔드 가이드는 빌링키당 결제 예약 상한을 열 건으로 안내한다.",
+      "correct": "빌링키 하나당 최대 10건입니다.",
+      "wrong": "빌링키 하나당 최대 100건입니다.",
+      "missing_context": "bootpay-expiry"
+    },
+    {
+      "id": "bootpay-partial",
+      "source": "bootpay-api",
+      "lines": "113-122",
+      "error_type": "적용 대상",
+      "query": "부트페이 Python 가이드에서는 모든 PG의 카드 거래에 부분 취소를 지원한다고 하나요?",
+      "document": "해당 가이드는 카드 결제 중 일부 PG만 부분 취소를 지원한다고 적고 있다. 부분 취소 요청에는 금액을 넣는다.",
+      "correct": "아니요. 카드 결제라도 부분 취소를 지원하는 PG인지 확인해야 합니다.",
+      "wrong": "네. 카드 거래라면 PG와 무관하게 모두 부분 취소할 수 있습니다.",
+      "missing_context": "bootpay-schedules"
+    },
+    {
+      "id": "channel-timeout",
+      "source": "channel-polling",
+      "lines": "15-18",
+      "error_type": "시간 단위",
+      "query": "채널톡 앱 Polling에서 timeoutSeconds를 지정하지 않으면 기본 대기는 얼마인가요?",
+      "document": "Polling 확장은 timeoutSeconds가 비어 있으면 제한 시간을 30초로 잡는다.",
+      "correct": "기본 제한 시간은 30초입니다.",
+      "wrong": "기본 제한 시간은 30분입니다.",
+      "missing_context": "channel-cron"
+    },
+    {
+      "id": "channel-cron",
+      "source": "channel-polling",
+      "lines": "48-50",
+      "error_type": "누락과 보장",
+      "query": "채널톡에서 cron으로 예약을 정하면 밀린 실행을 모두 별개로 처리하나요?",
+      "document": "채널톡 앱의 cron 스케줄은 제때 수행되지 못한 실행 여러 개를 한 번으로 합친다. 큐에 도착하는 시각은 초 단위까지 보장되지 않는다.",
+      "correct": "아니요. 밀린 실행은 한 번으로 합칩니다.",
+      "wrong": "네. 밀린 횟수만큼 큐에 하나씩 전달합니다.",
+      "missing_context": "channel-timeout"
+    },
+    {
+      "id": "channel-page",
+      "source": "channel-polling",
+      "lines": "15-18",
+      "error_type": "조건부 필수",
+      "query": "채널톡 Polling에서 hasNextPage가 true일 때 nextCursor도 보내야 하나요?",
+      "document": "채널톡 Polling의 대상 목록에서 다음 페이지가 있다고 표시했으면 nextCursor를 포함해야 한다.",
+      "correct": "네. 다음 페이지가 있으면 nextCursor가 필요합니다.",
+      "wrong": "아니요. 다음 페이지가 있어도 nextCursor는 항상 생략할 수 있습니다.",
+      "missing_context": "channel-oauth-role"
+    },
+    {
+      "id": "channel-oauth-role",
+      "source": "channel-oauth",
+      "lines": "8-14",
+      "error_type": "주체 오류",
+      "query": "채널톡 앱 OAuth에서 redirect state와 token exchange는 누가 관리하나요?",
+      "document": "채널톡 OAuth 확장은 리디렉션 상태와 토큰 교환 관리를 AppStore가 맡도록 했다. 연결된 제공자 토큰은 앱에 주입한다.",
+      "correct": "AppStore가 관리합니다.",
+      "wrong": "외부 앱 개발자가 둘 다 직접 관리합니다.",
+      "missing_context": "channel-page"
+    },
+    {
+      "id": "nhn-card-text",
+      "source": "nhn-card",
+      "lines": "1-8",
+      "error_type": "자료형 혼동",
+      "query": "NHN Cloud 신용카드 OCR은 카드 데이터를 일반 String으로 반환하나요?",
+      "document": "Android 신용카드 OCR 결과는 SecureString으로 전달된다. 안내 문서는 결과 표시를 위한 SecureTextView도 소개한다.",
+      "correct": "아니요. SecureString으로 반환합니다.",
+      "wrong": "네. 일반 String으로 반환됩니다.",
+      "missing_context": "nhn-minimum"
+    },
+    {
+      "id": "nhn-minimum",
+      "source": "nhn-android",
+      "lines": "13-14",
+      "error_type": "최저 버전",
+      "query": "NHN Cloud의 수동 입력 신분증 진위 확인 Android 가이드에서 최소 API 레벨은 얼마인가요?",
+      "document": "가이드에 적힌 Android ID Card Authenticator 지원 시작 버전은 Android 5.0, API 21이다.",
+      "correct": "API 레벨 21부터 지원합니다.",
+      "wrong": "API 레벨 19부터 지원합니다.",
+      "missing_context": "nhn-card-text"
+    },
+    {
+      "id": "naver-token",
+      "source": "naver-sdk",
+      "lines": "45-47",
+      "error_type": "지원 여부",
+      "query": "네이버 아이디로 로그인 Android SDK 안내에는 로그인 외에 토큰 관리도 포함되나요?",
+      "document": "네이버는 Android 로그인 SDK 기능으로 로그인, 로그아웃과 토큰 관리를 함께 소개한다.",
+      "correct": "네. 토큰 관리도 포함됩니다.",
+      "wrong": "아니요. 로그인과 로그아웃만 제공됩니다.",
+      "missing_context": "naver-format"
+    },
+    {
+      "id": "naver-format",
+      "source": "naver-changes",
+      "lines": "8-14",
+      "error_type": "버전과 형식",
+      "query": "네이버 Android 로그인 SDK 4.2.3 변경 기록에서 배포 형식은 무엇으로 바뀌었나요?",
+      "document": "4.2.3 기록은 개발 환경을 Android Studio로 옮기면서 기존 JAR 대신 AAR로 배포하게 되었다고 안내한다.",
+      "correct": "AAR로 바뀌었습니다.",
+      "wrong": "AAR에서 JAR로 바뀌었습니다.",
+      "missing_context": "naver-token"
+    },
+    {
+      "id": "kakao-limit",
+      "source": "kakao-friends",
+      "lines": "131-136",
+      "error_type": "매개변수 뒤바꿈",
+      "query": "카카오 Flutter SDK에서 친구 목록 한 페이지의 결과 개수는 어느 매개변수로 조정하나요?",
+      "document": "친구 목록 조회는 시작 위치를 offset으로, 페이지의 결과 개수를 limit으로 정한다.",
+      "correct": "limit입니다.",
+      "wrong": "offset입니다.",
+      "missing_context": "kakao-scopes"
+    },
+    {
+      "id": "kakao-scopes",
+      "source": "kakao-consent",
+      "lines": "210-214",
+      "error_type": "필드 변경",
+      "query": "카카오 Flutter 사용자 API에서 추가 동의를 요청할 항목 ID 목록은 어디에 전달하나요?",
+      "document": "추가 동의를 받을 항목들의 ID는 scopes 매개변수에 목록으로 넣는다.",
+      "correct": "scopes에 전달합니다.",
+      "wrong": "limit에 전달합니다.",
+      "missing_context": "kakao-limit"
+    },
+    {
+      "id": "kcloud-archive",
+      "source": "kcloud-examples",
+      "lines": "17-26",
+      "error_type": "운영 상태",
+      "query": "카카오클라우드 튜토리얼 목록의 Terraform 3-tier 예제는 유지보수 중인가요?",
+      "document": "카카오클라우드 튜토리얼 저장소는 Terraform 3-tier 예제를 보관 목록으로 분류한다. 이 목록의 예제는 업데이트와 유지보수가 종료됐다.",
+      "correct": "아니요. 보관 예제로, 유지보수가 종료됐습니다.",
+      "wrong": "네. 보관 중이지만 업데이트와 유지보수는 계속됩니다.",
+      "missing_context": "kakao-limit"
+    },
+    {
+      "id": "solapi-mms-file",
+      "source": "solapi-mms",
+      "lines": "12-31",
+      "error_type": "파일 참조",
+      "query": "SOLAPI Python MMS 예제에서 image_id에 넣는 값은 로컬 경로인가요?",
+      "document": "MMS 예제는 이미지를 먼저 서버에 업로드하고 응답으로 받은 파일 식별자를 메시지의 image_id로 지정한다.",
+      "correct": "로컬 경로가 아니라 업로드 응답의 파일 ID입니다.",
+      "wrong": "네. 업로드할 파일의 로컬 경로를 image_id에 넣습니다.",
+      "missing_context": "solapi-http"
+    },
+    {
+      "id": "solapi-http",
+      "source": "solapi-hook",
+      "lines": "14-20",
+      "error_type": "HTTP 방식",
+      "query": "SOLAPI Django 웹훅 예제에서 단건 리포트 수신을 시험할 때 GET과 POST 중 어떤 방식을 쓰나요?",
+      "document": "Django 웹훅 샘플은 단건·그룹 리포트 테스트 경로를 모두 HTTP POST로 안내한다.",
+      "correct": "POST를 사용합니다.",
+      "wrong": "GET을 사용합니다.",
+      "missing_context": "solapi-mms-file"
+    },
+    {
+      "id": "roout-return-cost",
+      "source": "roout-terms",
+      "lines": "174-180",
+      "error_type": "조건별 부담 주체 뒤바꿈",
+      "query": "루트 사이버몰에서 광고와 다른 상품을 받아 그 이유로 반품하면, 이 약관상 반송비는 누가 내나요?",
+      "document": "루트 사이버몰 약관에선 청약을 철회한 회원이 원칙적으로 반송 비용을 낸다. 실제 상품이 광고나 계약 내용과 달라 철회하는 경우에는 회사가 그 비용을 맡는다.",
+      "correct": "광고 내용과 다른 상품을 받아 철회하는 경우이므로 회사가 반송비를 부담합니다.",
+      "wrong": "광고와 달라 반품하는 경우에도 회원이 반송비를 부담합니다.",
+      "missing_context": "roout-exchange-stock"
+    },
+    {
+      "id": "roout-exchange-stock",
+      "source": "roout-terms",
+      "lines": "172-173",
+      "error_type": "처리 방식 뒤바꿈",
+      "query": "루트 사이버몰에서 약관상 교환 가능한 상품을 신청했지만 교환 재고가 없으면 어떻게 처리하나요?",
+      "document": "교환 신청이 약관상 허용돼도 루트 사이버몰에 교환용 재고가 없으면 교환할 수 없다. 그 신청은 반품으로 처리한다.",
+      "correct": "교환 재고가 없으면 해당 신청을 반품으로 처리합니다.",
+      "wrong": "반품으로 전환하지 않고 재입고될 때까지 교환 신청을 유지합니다.",
+      "missing_context": "roout-return-cost"
+    },
+    {
+      "id": "danjion-defect-retention",
+      "source": "danjion-privacy",
+      "lines": "210-213",
+      "error_type": "기간의 기산점 뒤바꿈",
+      "query": "단지온에 하자 사진을 올렸습니다. 방침상 사진과 처리 내역은 어느 시점부터 1년간 보관하나요?",
+      "document": "단지온이 하자 접수 과정에서 받은 사진과 처리 내역의 보유 기한은 해당 단지의 하자보수 사후관리가 끝난 때부터 1년이다.",
+      "correct": "단지의 하자보수 사후관리가 끝난 때부터 1년입니다.",
+      "wrong": "입주민이 처음 하자 사진을 접수한 때부터 1년입니다.",
+      "missing_context": "danjion-sms-retention"
+    },
+    {
+      "id": "danjion-sms-retention",
+      "source": "danjion-privacy",
+      "lines": "218-221",
+      "error_type": "기간의 기산점 뒤바꿈",
+      "query": "단지온은 SMS 인증번호의 24시간 보유 기간을 어느 때부터 계산하나요?",
+      "document": "단지온 개인정보 처리방침은 SMS로 보낸 인증번호를 발송한 때부터 24시간 뒤에 자동으로 파기한다고 정한다.",
+      "correct": "인증번호를 발송한 때부터 계산합니다.",
+      "wrong": "이용자가 인증번호 입력을 완료한 때부터 계산합니다.",
+      "missing_context": "danjion-defect-retention"
+    },
+    {
+      "id": "match-content-rights",
+      "source": "match-terms",
+      "lines": "36-39",
+      "error_type": "권리자 뒤바꿈",
+      "query": "제가 직접 쓴 글을 Match에 게시하면 이 약관상 저작권은 누구에게 있나요?",
+      "document": "Match 이용약관은 회원이 올린 글이나 이미지의 저작권을 게시한 회원에게 둔다. 타인의 권리를 침해하면 게시물이 제한되거나 삭제될 수 있다.",
+      "correct": "직접 작성해 게시한 회원에게 저작권이 있습니다.",
+      "wrong": "게시하는 즉시 플랫폼 운영사로 저작권이 이전됩니다.",
+      "missing_context": "match-data-region"
+    },
+    {
+      "id": "match-data-region",
+      "source": "match-terms",
+      "lines": "73-75",
+      "error_type": "처리 지역 뒤바꿈",
+      "query": "Match 개인정보처리방침의 국외 이전 항목에는 회원 정보와 운영 데이터를 어느 나라의 서버에서 처리한다고 하나요?",
+      "document": "Match는 회원 정보와 서비스 운영 데이터의 보관 및 처리가 미국에 있는 AWS 서버에서 이루어진다고 밝힌다.",
+      "correct": "미국에 있는 AWS 서버에서 처리합니다.",
+      "wrong": "일본에 있는 AWS 서버에서 처리합니다.",
+      "missing_context": "match-content-rights"
+    }
+  ]
+}

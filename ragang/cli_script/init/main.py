@@ -15,8 +15,7 @@ def run(args: Namespace):
                            fore_color='light-cyan',
                            font_style='bold'))
 
-    if not target_path.exists():
-        os.mkdir(target_path)
+    target_path.mkdir(parents=True, exist_ok=True)  # create intermediate dirs too
 
     if not template_path.exists():
         raise TemplateNotFoundException()
@@ -27,3 +26,14 @@ def run(args: Namespace):
         shutil.copytree(template_path, target_path, dirs_exist_ok=True)
     except Exception as e:
         raise RagangInitError(e)
+
+    # Keep derived output and local secrets out of git. Preserve user rules
+    # when initializing into an existing directory.
+    gitignore = target_path / '.gitignore'
+    existing_rules = gitignore.read_text(encoding='utf-8').splitlines() if gitignore.exists() else []
+    required_rules = ["__pycache__/", ".env", "history/", "datas/queries/generated/"]
+    merged_rules = [*existing_rules]
+    for rule in required_rules:
+        if rule not in merged_rules:
+            merged_rules.append(rule)
+    gitignore.write_text("\n".join(merged_rules) + "\n", encoding='utf-8')

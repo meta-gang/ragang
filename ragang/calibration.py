@@ -1,0 +1,265 @@
+"""Replay independently labeled Korean RAG requests against the existing RAGANG judges."""
+
+import argparse
+import ipaddress
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+
+from ragang.conversation import CONVERSATION_VERSION, validate_conversation
+from ragang.metrics.builtin.e2e.llm_based import AnswerAbstentionMetric
+from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
+from ragang.metrics.builtin.retriever.llm_based import ContextSufficiencyMetric
+
+
+class _Outcome:
+    def __init__(self):
+        self.by_group = defaultdict(Counter)
+
+    def add(self, group, event):
+        key = "unmeasured" if event is None else "event" if event else "non_event"
+        self.by_group[group][key] += 1
+
+    def report(self, *, group_intervals=False):
+        total = Counter()
+        group_rates = []
+        for counts in self.by_group.values():
+            total.update(counts)
+            measured = counts["event"] + counts["non_event"]
+            if measured:
+                group_rates.append(counts["event"] / measured)
+        measured = total["event"] + total["non_event"]
+        report = {"eligible": measured + total["unmeasured"], "measured": measured,
+                "events": total["event"], "unmeasured": total["unmeasured"],
+                "event_rate": total["event"] / measured if measured else None,
+                "eligible_groups": len(self.by_group), "measured_groups": len(group_rates),
+                "group_macro_rate": sum(group_rates) / len(group_rates) if group_rates else None}
+        if group_intervals:
+            from scipy.stats import binomtest
+
+            complete = [counts for counts in self.by_group.values() if not counts["unmeasured"]]
+            events = sum(counts["event"] > 0 for counts in complete)
+            interval = binomtest(events, len(complete)).proportion_ci(method="exact") if complete else None
+            report["groups_with_any_event"] = {
+                "complete_groups": len(complete), "excluded_incomplete_groups": len(self.by_group) - len(complete),
+                "groups_with_event": events, "rate": events / len(complete) if complete else None,
+                "clopper_pearson_95": [interval.low, interval.high] if interval else None,
+            }
+        return report
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _validate(rows):
+    seen = set()
+    groups = {}
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            raise ValueError(f"Row {index}: expected an object")
+        request_id = row.get("request_id")
+        group = row.get("group_id", request_id)
+        if not _text(request_id) or request_id in seen or not _text(group):
+            raise ValueError(f"Row {index}: invalid or duplicate request_id, or invalid group_id")
+        seen.add(request_id)
+        docs = row.get("documents")
+        if not (_text(row.get("query")) and isinstance(docs, list) and all(map(_text, docs))
+                and type(row.get("answerable")) is bool):
+            raise ValueError(f"Row {index}: expected query, documents, and a boolean answerable label")
+        answer = row.get("answer")
+        if answer is not None and not _text(answer):
+            raise ValueError(f"Row {index}: answer must be nonblank text")
+        for name in ("abstained", "answer_correct"):
+            if row.get(name) is not None and (type(row[name]) is not bool or answer is None):
+                raise ValueError(f"Row {index}: {name} requires a supplied answer and a boolean label")
+        if row.get("answer_correct") is not None and row.get("abstained") is not False:
+            raise ValueError(f"Row {index}: answer_correct requires an independently labeled answer attempt")
+        history = row.get("conversation", [])
+        validate_conversation(history)
+        context = (history, row["query"], docs, row["answerable"])
+        if group in groups and groups[group] != context:
+            raise ValueError(f"Row {index}: group_id has inconsistent conversation, question, documents or answerability")
+        groups[group] = context
+    if not seen:
+        raise ValueError("No labeled requests supplied")
+
+
+def _vote(failures, metric, *inputs):
+    result = metric.evaluate(*inputs)
+    if not result.did_eval or result.failure or result.score is None:
+        failure_type = (result.failure or {}).get("type", "not_evaluated")
+        failures[type(metric).__name__][failure_type] += 1
+        return None
+    if result.scope.get("documents_truncated") or result.scope.get("answer_truncated"):
+        failures[type(metric).__name__]["truncated_scope"] += 1
+        return None
+    return result.score
+
+
+def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default", group_intervals=False):
+    """Measure label-conditional outcomes, optionally identifying cases to review.
+
+    The caller controls the adapter and model. One group denotes the same question and
+    retrieved documents, potentially paired with several candidate answers. Labels
+    and group identifiers are never passed to the judge.
+    """
+    rows = list(rows)
+    _validate(rows)
+    context = ContextSufficiencyMetric([], llm_adapter=llm_adapter)
+    refusal = AnswerAbstentionMetric([], llm_adapter=llm_adapter)
+    grounding = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=llm_adapter, grounding_rubric=grounding_rubric)
+    outcomes = {name: _Outcome() for name in (
+        "insufficient_context_accepted", "sufficient_context_rejected",
+        "wrong_answer_grounding_accepted", "correct_answer_grounding_rejected",
+        "answer_attempt_judged_refusal", "refusal_judged_answer_attempt",
+        "observed_refusal_on_answerable", "observed_refusal_on_unanswerable",
+    )}
+    policies = {policy: {label: _Outcome() for label in ("wrong_answer_accepted", "correct_answer_rejected")}
+                for policy in ("all_claims_grounded", "all_claims_grounded_and_context_sufficient")}
+    contexts = {}
+    refusal_scores = {}
+    failures = defaultdict(Counter)
+    review = []
+
+    def record_judgment(name, group, mismatch, request_id=None):
+        outcomes[name].add(group, mismatch)
+        if include_case_ids and mismatch is not False:
+            item = {"outcome": name, "group_id": group, "status": "unmeasured" if mismatch is None else "mismatch"}
+            if request_id is not None:
+                item["request_id"] = request_id
+            review.append(item)
+
+    for row in rows:
+        group = row.get("group_id", row["request_id"])
+        query, documents = row["query"], row["documents"]
+        history = row.get("conversation", [])
+        if group not in contexts:
+            score = _vote(failures, context, query, documents, history)
+            contexts[group] = score
+            label = row["answerable"]
+            name = "sufficient_context_rejected" if label else "insufficient_context_accepted"
+            record_judgment(name, group, None if score is None else bool(score) != label)
+        abstained = row.get("abstained")
+        if abstained is not None:
+            name = "observed_refusal_on_answerable" if row["answerable"] else "observed_refusal_on_unanswerable"
+            outcomes[name].add(group, abstained)
+            pair = (query, row["answer"], tuple((turn["role"], turn["content"]) for turn in history))
+            if pair not in refusal_scores:
+                refusal_scores[pair] = _vote(failures, refusal, query, row["answer"], history)
+            score = refusal_scores[pair]
+            name = "refusal_judged_answer_attempt" if abstained else "answer_attempt_judged_refusal"
+            record_judgment(name, group, None if score is None else bool(score) != abstained, row["request_id"])
+        correct = row.get("answer_correct")
+        if correct is not None:
+            score = _vote(failures, grounding, documents, row["answer"])
+            name = "correct_answer_grounding_rejected" if correct else "wrong_answer_grounding_accepted"
+            record_judgment(name, group, None if score is None else (score == 1) != correct, row["request_id"])
+            context_score = contexts[group]
+            decisions = {"all_claims_grounded": score == 1,
+                         "all_claims_grounded_and_context_sufficient": score == 1 and context_score == 1}
+            label = "correct_answer_rejected" if correct else "wrong_answer_accepted"
+            for policy, accepted in decisions.items():
+                event = None if score is None or context_score is None else accepted != correct
+                policies[policy][label].add(group, event)
+    return {"schema_version": 1, "rows": len(rows), "request_groups": len(contexts),
+            "rows_with_prior_turns": sum(bool(row.get("conversation")) for row in rows),
+            **({"conversation_version": CONVERSATION_VERSION} if any(row.get("conversation") for row in rows) else {}),
+            **({"review_cases": review} if include_case_ids else {}),
+            "labels": {key: sum(row.get(key) is not None for row in rows)
+                       for key in ("answerable", "abstained", "answer_correct")},
+            "metrics": {type(metric).__name__: {"metric_version": metric.metric_version,
+                                                "prompt_version": metric.prompt_version}
+                        for metric in (context, refusal, grounding)},
+            "unmeasured_judgments": {name: dict(counts) for name, counts in failures.items()},
+            "outcomes": {key: value.report(group_intervals=group_intervals) for key, value in outcomes.items()},
+            "paired_policies": {policy: {key: value.report(group_intervals=group_intervals) for key, value in labels.items()}
+                                for policy, labels in policies.items()}}
+
+
+class LoopbackJudge:
+    """A local OpenAI-compatible server with greedy decoding and no redirects or proxies."""
+
+    def __init__(self, endpoint, model):
+        parsed = urlsplit(endpoint)
+        try:
+            loopback = ipaddress.ip_address(parsed.hostname or "").is_loopback
+        except ValueError:
+            loopback = parsed.hostname == "localhost"
+        if (parsed.scheme not in {"http", "https"} or not loopback or parsed.username is not None
+                or parsed.password is not None or parsed.query or parsed.fragment):
+            raise ValueError("Use a loopback OpenAI-compatible base URL such as http://127.0.0.1:8080/v1")
+        self.url = endpoint.rstrip("/") + "/chat/completions"
+        self.model = model
+        self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=120)
+
+    def request(self, prompt, query):
+        return self._request(prompt, query)
+
+    def request_json(self, prompt, query, schema):
+        return self._request(prompt, query, response_format={
+            "type": "json_schema", "json_schema": {"name": "ragang_result", "strict": True, "schema": schema}})
+
+    def _request(self, prompt, query, **options):
+        response = self.client.post(self.url, json={
+            "model": self.model, "temperature": 0, "seed": 0, "max_tokens": 384,
+            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": query}], **options,
+        })
+        response.raise_for_status()
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") not in ("stop", None):
+            return {"error": "incomplete_completion"}
+        return {"text": choice["message"]["content"]}
+
+    def close(self):
+        self.client.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+
+
+def configure_parser(parser):
+    parser.add_argument("input", type=Path, help="Labeled requests in UTF-8 JSONL")
+    parser.add_argument("--endpoint", default="http://127.0.0.1:8080/v1")
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--grounding-rubric", choices=("default", "ko-pilot-v1"), default="default",
+                        help="Instructions for judging claim support; the Korean pilot needs task-specific validation")
+    parser.add_argument("--case-ids", action="store_true",
+                        help="Include group and request IDs for judgments that disagree with labels or were unmeasured")
+    parser.add_argument("--group-intervals", action="store_true",
+                        help="Exact 95%% intervals for any event per completely measured, independently sampled group")
+    parser.add_argument("--output", type=Path, help="Write the aggregate JSON report to this path")
+    parser.set_defaults(func=run)
+
+
+def run(args):
+    if args.output is not None and args.output.exists() and args.input.samefile(args.output):
+        raise SystemExit("Input and output paths must differ")
+    with LoopbackJudge(args.endpoint, args.model) as judge:
+        with args.input.open(encoding="utf-8") as stream:
+            rows = [json.loads(line) for line in stream if line.strip()]
+        report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
+                           group_intervals=getattr(args, "group_intervals", False))
+    report["model"] = args.model
+    report["decoding"] = {"temperature": 0, "seed": 0, "max_tokens": 384}
+    encoded = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.output is None:
+        print(encoded, end="")
+    else:
+        args.output.write_text(encoded, encoding="utf-8")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    configure_parser(parser)
+    run(parser.parse_args(argv))
+
+
+if __name__ == "__main__":
+    main()
