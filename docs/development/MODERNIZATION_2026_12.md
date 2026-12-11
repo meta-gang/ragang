@@ -65,9 +65,11 @@
 5. **질의 내용어 커버리지 분포**: Query Term Coverage 히스토그램과 하위 질문 목록을 보여준다.
    단일 문서 최대 커버리지와 전체 커버리지의 차이가 크면 "근거가 여러 문서에 흩어짐"으로 안내한다.
 
+질문별 확인 항목, 순위 평가, 앞선 대화를 반영한 판정과 그룹 단위 오판 구간을 추가로 구현했다. 공개 회사 문서로 새 항목의 오판도 기록했다. [설정과 범위](../evaluation/research-metrics.md) · [실측 결과](../validation/RESEARCH_METRICS_KO.md)
+
 ## 후속 후보
 
-- LLM 기반 하위 질의 coverage와 claim verifiability (Q-CARE 방식)
+- 한국어 업무별로 질문 분해 초안과 주장별 검증을 함께 보정할 사람 주석 확대
 - logprob 제공 adapter 계약과 생성 모델 기준 문서 효용(GroGU 방식)
 - 동일 판정을 반복한 judge 분산, 다중 judge 일치도
 - 질문 군집을 고려한 bootstrap과 다중 비교 보정

@@ -10,6 +10,8 @@ flow가 명시적으로 제공하지 않은 다중 generation 입력도 `not eva
 Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다. “↑/↓”는 같은 metric과
 동일 조건 안에서의 일반적 방향이며 서로 다른 metric을 합산하는 근거가 아닙니다.
 
+기준 문서가 있는 검색 순위 지표와 복합 질문의 항목별 평가를 사용할 수 있습니다. [설정·점수 해석·한국어 검증](research-metrics.md)
+
 ## Retriever metrics
 
 | Class | 목적·계산 | 입력 → 출력/방향 | 한계 | 미평가 조건 |

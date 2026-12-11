@@ -12,6 +12,8 @@ RAGANG은 사용자의 RAG를 모듈로 연결해 실행하고, **어떤 문서�
 
 운영 중인 RAG에는 최종 응답 기록을 한 번 연결할 수 있습니다. `ragang observe --follow`가 실제 요청을 자동 평가하고, `ragang show --history-only`에서 배포별 오류와 원문을 확인합니다. [LangGraph 예제와 외부 RAG 연동 방법](docs/evaluation/external-requests.md)
 
+복합 질문은 검색 자료와 답변이 각각 어느 항목을 다뤘는지 확인할 수 있습니다. 기준 문서 ID가 있으면 LLM 없이 검색 순위도 측정합니다. [복합 질문과 검색 순위 평가 예제](docs/evaluation/research-metrics.md)
+
 Haystack·LlamaIndex에 연결한 공개 질문 96개와 평가기 강제 종료를 포함한 요청 2,000건의 결과를 확인할 수 있습니다. [릴리스 검증 결과와 재현 방법](docs/validation/OBSERVED_RAG_RELEASE.md)
 
 ![RAGANG 대시보드: 실행 선택, 질문 성공·실패, 평가 상태와 지표 결과](docs/validation/images/redesign-2026/dashboard-desktop.png)
@@ -33,10 +35,10 @@ Haystack·LlamaIndex에 연결한 공개 질문 96개와 평가기 강제 종료
 
 ### 1. 설치
 
-이 안내는 현재 개선 브랜치를 기준으로 합니다.
+저장소의 기본 브랜치를 설치합니다.
 
 ```bash
-git clone --branch ragang-2026-modernization https://github.com/meta-gang/ragang.git
+git clone https://github.com/meta-gang/ragang.git
 cd ragang
 python3.13 -m venv .venv
 source .venv/bin/activate

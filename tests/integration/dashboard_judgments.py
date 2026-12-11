@@ -14,6 +14,8 @@ class RecordedJudge:
     def request(self, prompt, query):
         if '"sufficient"' in prompt:
             verdict = {"sufficient": False}
+        elif "excerpt IDs" in prompt:
+            verdict = {"1": [1], "2": []}
         elif '"abstained"' in prompt:
             verdict = {"abstained": False, "reason": "고객에게 환불 기한을 안내했습니다."}
         else:
@@ -24,14 +26,20 @@ class RecordedJudge:
 
 
 def metrics():
+    from ragang.metrics.builtin.e2e.coverage import SubquestionCoverageMetric
     from ragang.metrics.builtin.e2e.llm_based import AnswerAbstentionMetric
     from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
     from ragang.metrics.builtin.retriever.llm_based import ContextSufficiencyMetric
+    from ragang.metrics.builtin.retriever.ranking import RankedRetrievalMetric
     from ragang.metrics.builtin.retriever.non_llm_based import QueryTermCoverageMetric
 
     judge = RecordedJudge()
     return [
-        ContextSufficiencyMetric(["observed.query", "observed.ret_docs"], llm_adapter=judge, max_docs=1),
+        SubquestionCoverageMetric(["observed.sample_id", "observed.gen"], llm_adapter=judge, target="answer",
+                                  checklists={"refund": ["환불 기한은?", "개봉한 제품도 가능한가요?"]}),
+        RankedRetrievalMetric(["observed.sample_id", "observed.documents"], measure="Recall", k=1,
+                              qrels={"refund": {"refund": 1, "opened": 1}}),
+        ContextSufficiencyMetric(["observed.query", "observed.ret_docs", "observed.conversation"], llm_adapter=judge, max_docs=1),
         AnswerAbstentionMetric(["observed.query", "observed.gen"], llm_adapter=judge),
         A2RYNFaithfulnessMetricSingleCall(["observed.ret_docs", "observed.gen"], llm_adapter=judge),
         QueryTermCoverageMetric(["observed.query", "observed.ret_docs"], tokenizer="regex"),
@@ -53,7 +61,9 @@ def verify(cli, chromium, port):
     with TemporaryDirectory() as temp, sync_playwright() as playwright:
         root = Path(temp)
         event = {
-            "request_id": "refund", "query": "개봉한 제품의 환불 기한은?", "release": "policy",
+            "request_id": "refund", "sample_id": "refund",
+            "conversation": [{"role": "user", "content": "개봉한 제품을 반품하려고 합니다."}],
+            "query": "개봉한 제품의 환불 기한은?", "release": "policy",
             "answer": "구매 후 90일 이내에 환불할 수 있습니다.",
             "documents": [{"text": "환불 기한은 30일입니다.", "source_id": "refund", "version": "v3"},
                           {"text": "개봉한 제품은 대상에서 제외합니다.", "source_id": "opened"}],
@@ -82,6 +92,18 @@ def verify(cli, chromium, port):
                 cited_claim = claim.get_by_label("주장 1의 근거")
                 expect(cited_claim.get_by_text(event["documents"][0]["text"], exact=True)).to_be_visible()
                 page.keyboard.press("Escape")
+                coverage = details(page, "Subquestion Coverage in Answer", "점수 구간 선택")
+                expect(coverage.get_by_text(re.compile("틀린 내용도 질문에 답했다면"))).to_be_visible()
+                expect(coverage.get_by_text(re.compile("개봉한 제품도 가능한가요.*답변에서 빠짐"))).to_be_visible()
+                expect(coverage.get_by_text(re.compile("환불 기한은.*구매 후 90일"))).to_be_visible()
+                page.keyboard.press("Escape")
+                ranked = details(page, "Retrieval Recall@1", "점수 구간 선택")
+                expect(ranked.get_by_text(re.compile("기준 문서 2개 중 1개"))).to_be_visible()
+                page.keyboard.press("Escape")
+                request = page.locator("summary").filter(has_text="개봉한 제품의 환불 기한은?").first
+                request.click()
+                page.locator("summary").filter(has_text="앞선 대화 보기").click()
+                expect(page.get_by_text("개봉한 제품을 반품하려고 합니다.", exact=False).last).to_be_visible()
                 lexical = details(page, "Query Term Coverage", "점수 구간 선택")
                 expect(lexical.get_by_text(re.compile("겹치는 단어를 셉니다"))).to_be_visible()
                 page.keyboard.press("Escape")

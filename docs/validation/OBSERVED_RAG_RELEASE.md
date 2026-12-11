@@ -78,7 +78,7 @@ python -m pip install 'haystack-ai==3.5.0' 'llama-index-core==0.14.26' 'langgrap
 curl -fL -o squad-dev-v1.1.json https://github.com/rajpurkar/SQuAD-explorer/raw/eee5fdbf62f8613a7812b03419e6b29617b74fd1/dataset/dev-v1.1.json
 HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/observed_frameworks.py squad-dev-v1.1.json ./release-public
 HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/observed_selective_scenarios.py ./release-verdicts
-python -m pip install 'kiwipiepy==0.25.1' 'kiwipiepy-model==0.25.0'
+python -m pip install 'kiwipiepy==0.25.1' 'kiwipiepy-model==0.25.0' 'ir-measures==0.4.3'
 HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/company_korean_frameworks.py ./release-company-ko
 python tests/integration/observation_recovery.py --project ./release-load
 python tests/integration/dashboard_personas.py --cli "$(command -v ragang)" --chromium "$(command -v chromium)" --load-project ./release-load --public-project ./release-public

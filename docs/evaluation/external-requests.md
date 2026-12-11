@@ -49,6 +49,8 @@ ragang show -F support --history-only
 | `observed.query`, `observed.gen` | 요청의 원본 질문과 최종 답변 |
 | `observed.ret_docs` | 최종 답변에 사용한 순서의 문서 텍스트 |
 | `observed.documents` | 텍스트와 함께 전달받은 문서 ID·버전 |
+| `observed.sample_id` | 팀이 같은 질문을 추적하는 안정된 ID. 관련 문서나 질문별 확인 항목을 찾을 때 사용 |
+| `observed.conversation` | 현재 질문 이전의 사용자·모델 메시지 목록. 첫 질문은 빈 목록 |
 | `checks.<기준ID>` | 기존 검수기의 판정. 참·거짓, 판정 누락(null), 검수기 오류(`{"status":"error"}`)를 구분 |
 
 예를 들어 자체 판정 모델을 이미 운영한다면 `A2RYNFaithfulnessMetricSingleCall(["observed.ret_docs", "observed.gen"], llm_adapter=judge)`를 등록할 수 있습니다. 이 지표의 주장별 판정과 문서 번호를 통해 대시보드에서 인용한 원문과 버전을 펼쳐 봅니다. 인용의 적절성은 해당 원문과 대조해야 합니다.
@@ -79,3 +81,5 @@ ragang show -F refund --history-only
 입력 로그와 이력에는 실제로 전달한 원문이 남습니다. 서비스에서 필요한 비식별화를 적용하고 영속 볼륨에 저장하세요. 단일 호스트에서 파일 잠금과 SQLite 트랜잭션을 지원하는 저장소를 사용합니다. 평가기가 중단돼도 생산자는 로그에 계속 쓸 수 있습니다. 재시작 시 로그를 다시 읽고 커밋된 요청을 건너뜁니다. 중단 중 교체된 로그 파일도 보관하고 각각 `--input`으로 재생한 뒤 서비스의 요청 ID와 대조하세요. 외부 판정 호출 직후 커밋 전에 종료되면 해당 호출은 재실행될 수 있습니다.
 
 대시보드의 요청 목록은 질문과 요청 ID로 찾을 수 있고 한 페이지에 50건을 표시합니다. 화면의 집계와 배포 비교는 흐름에 저장된 전체 기록을 사용합니다.
+
+질문이 여러 항목을 담거나 앞선 대화를 이어 가는 경우에도 같은 수집 경로에 지표를 연결합니다. [연결 예제와 점수 해석](research-metrics.md)
