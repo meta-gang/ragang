@@ -66,7 +66,7 @@ class Request(TypedDict, total=False):
     answer: str
 
 
-def make_graph(corpus):
+def make_graph(corpus, *, document_version="squad-1.1"):
     from haystack import Document, Pipeline
     from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
     from haystack.document_stores.in_memory import InMemoryDocumentStore
@@ -96,7 +96,7 @@ def make_graph(corpus):
     vector_search = index.as_retriever(similarity_top_k=2)
 
     def as_document(key, text):
-        return {"text": text, "source_id": key, "version": "squad-1.1"}
+        return {"text": text, "source_id": key, "version": document_version}
 
     def haystack_search(request):
         result = pipeline.run({"retriever": {"query": request["search"]}})

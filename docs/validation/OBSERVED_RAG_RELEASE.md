@@ -23,6 +23,20 @@ SQuAD 1.1 개발 데이터의 여섯 문서에서 각각 처음 여덟 단락과
 
 회귀 배포에서도 단순 문자열 검사는 각각 1건과 2건을 통과시켰습니다. 같은 단어가 우연히 등장할 수 있으므로 답변의 의미적 정확성이나 환각률을 이 수치에서 추정할 수 없습니다. 정답 단락과 실제 반환 문서를 대조하면 잘못된 검색 경로를 확인할 수 있습니다. 이 데이터는 영어 발췌형 질문으로 구성되며 자사 업무의 판정 정확도는 별도 표본으로 측정해야 합니다.
 
+## 두 검색기에서 판정 근거 확인
+
+2026-12-11에 위의 SQuAD 관측 384건을 재실행해 같은 수치를 확인했습니다. 추가로 Haystack과 LlamaIndex에 각각 11개 고객상담 시나리오를 연결했습니다. 회원 등급에 적용되는 규정과 반품 기한이 서로 다른 문서에 들어 있습니다. 두 검색기가 실제 반환한 문서의 ID·버전·원문 순서, 최종 답변, 두 지표의 점수·근거·오류가 저장된 이력과 맞는지 대조했습니다.
+
+| 상황 | 확인한 결과 |
+| --- | --- |
+| 배송 문서만 검색했는데 30일이라고 답함 | 두 지표를 근거로 확인이 필요한 요청에 포함됐습니다. |
+| 반품 기한을 확인할 두 문서를 모두 찾았는데 답변을 보류함 | 불필요한 보류 가능성이 표시됐습니다. |
+| 자료가 빠짐, 판정기 연결 실패, 잘못된 판정 형식 | 해당 지표의 점수는 비어 있고 원인이 구분됐습니다. 다른 지표가 정상적으로 측정된 경우 그 점수는 남았습니다. |
+| 전체 두 문서 중 첫 문서만 판정기에 전달됨 | 일부 문서만 확인했다는 기록이 남고 전체 근거에 대한 추정은 뜨지 않았습니다. |
+| 기한은 30일인데 충분한 근거를 보고도 90일이라고 답함 | 근거는 충분하고 답변을 시도한 것으로 판정됐습니다. 이 사례에서 답변 오류를 발견하려면 원문의 기한과 실제 답변을 대조해야 합니다. |
+
+이 시나리오의 최종 답변과 판정기는 결과를 재현할 수 있도록 시험용으로 구성했습니다. 운영 모델의 한국어 판정 정확도는 별도의 사람이 검수한 요청으로 측정해야 합니다.
+
 ## 수집 지연과 복구
 
 한 클라우드 호스트의 로컬 디스크에서 네 생산자가 초당 200건을 목표로 요청을 보냈습니다. 관측된 평균 입력은 초당 179.8건이었습니다. 같은 호스트에서 회귀 테스트와 브라우저 검증도 실행 중이었습니다. 평가 결과의 일부가 저장된 시점에 평가기 프로세스를 강제 종료한 뒤 0.35초 후 다시 시작했습니다. 재시작과 초기화 중에도 서비스 로그에는 요청을 계속 썼습니다.
@@ -42,12 +56,13 @@ SQuAD 1.1 개발 데이터의 여섯 문서에서 각각 처음 여덟 단락과
 
 ## 재현
 
-Python 3.13 이상에 이 버전의 RAGANG을 설치합니다. 다음 선택 의존성은 공개 프레임워크와 브라우저 시험에서 사용합니다. 실행 디렉터리에 쓰기 권한이 있어야 하며, 아래 두 프로젝트 경로는 새 디렉터리여야 합니다.
+Python 3.13 이상에 이 버전의 RAGANG을 설치합니다. 다음 선택 의존성은 공개 프레임워크와 브라우저 시험에서 사용합니다. 각 시험의 프로젝트 경로로 쓰기 가능한 새 디렉터리를 지정하세요.
 
 ```bash
 python -m pip install 'haystack-ai==3.5.0' 'llama-index-core==0.14.26' 'langgraph==1.2.25' playwright
 curl -fL -o squad-dev-v1.1.json https://github.com/rajpurkar/SQuAD-explorer/raw/eee5fdbf62f8613a7812b03419e6b29617b74fd1/dataset/dev-v1.1.json
 HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/observed_frameworks.py squad-dev-v1.1.json ./release-public
+HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/observed_selective_scenarios.py ./release-verdicts
 python tests/integration/observation_recovery.py --project ./release-load
 python tests/integration/dashboard_personas.py --cli "$(command -v ragang)" --chromium "$(command -v chromium)" --load-project ./release-load --public-project ./release-public
 ```

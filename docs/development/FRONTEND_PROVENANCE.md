@@ -1,4 +1,23 @@
-# 0.0.9b0 대시보드 빌드
+# 판정 근거 대시보드 빌드
+
+2026-12-11에 `meta-gang/RAG-APP-UI`의 `codex/ragang-ui-2026-modernization` 브랜치에서 커밋 `c7e02c8f9c544004a85becd4c6ba147c4a3af206`를 빌드했다. UI 테스트 111개와 타입 검사를 통과했다. Node 26.7.0과 npm 11.19.0으로 이 커밋을 별도 디렉터리에 풀어 `npm ci`와 `npm run build`를 실행했다. 두 빌드와 Python 패키지 소스의 자산 12개가 바이트 단위로 일치했다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `229.6e5974c0e8e79946ac5b.js` | `fa4a3bce6a68c1e7540a0fd6189e1bd63badbad42e03c433bd509eaf969ff264` |
+| `229.6e5974c0e8e79946ac5b.js.LICENSE.txt` | `45f66c349eb99046f368fd455c7823e4e588f47ca18338c95bec8aba27704134` |
+| `229.6e5974c0e8e79946ac5b.js.map` | `63b2f017464726f6ec36725cab2baaab22b348592d4b31d178b0868a1adbdd52` |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `index.html` | `b3e2757501bd765ba6cd9f6e50b8107d828ea983e1b55c9d8d62841219a71681` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.8d59a544881c7ed052cb.js` | `caae03c8fe4e2cf56bcab175ce67d1f565c9de2fe6a50622aeb3db50b95a9d9a` |
+| `main.8d59a544881c7ed052cb.js.map` | `2beafd3154df1cadd69032f8a17c4aca689826847ad3870eacea747a618e3531` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `e86803429155c34e9e2e8e76ee5130431c433f1e2ba76f1809bec3772dcf5a88` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
+## 2026-12-04 릴리스의 대시보드 빌드
 
 2026-12-04에 `meta-gang/RAG-APP-UI`의 `codex/ragang-ui-2026-modernization` 브랜치에서 커밋 `3f1892c209e2b09ce517c27bfd4caf8739e6739c`를 빌드했습니다. Node 24.22.3과 npm 11.19.1로 `npm test` 108개와 `npm run typecheck`를 통과했습니다. 커밋을 별도 디렉터리에 풀어 `npm ci`와 `npm run build`를 실행한 뒤 배포 자산 12개의 바이트가 모두 일치하는지 확인했습니다.
 

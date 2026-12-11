@@ -118,7 +118,7 @@ class SelectiveGenerationTests(unittest.TestCase):
     def test_context_sufficiency_scores_and_failures(self):
         metric = ContextSufficiencyMetric([], llm_adapter=self.judge({"sufficient": True, "reason": "has date"}))
         result = metric.evaluate("When?", ["It opened in 1999."])
-        self.assertEqual((result.score, result.unit, result.metric_version), (1.0, "binary", "1"))
+        self.assertEqual((result.score, result.unit, result.metric_version), (1.0, "binary", "2"))
         self.assertEqual(result.scope["signal"], "context_sufficiency")
         self.assertTrue(result.evidence[0]["judge_assertion"])
         no = ContextSufficiencyMetric([], llm_adapter=self.judge('```json\n{"sufficient": false}\n```'))

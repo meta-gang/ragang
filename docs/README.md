@@ -20,6 +20,7 @@ Welcome to the comprehensive documentation repository for **RAGANG** (*Ground-Tr
 ---
 
 ## 🔬 Research & Benchmarking
+- [한국어 검색 점수와 대시보드 판정 근거](research/korean-retrieval-and-judgments.md) — KorQuAD 963개 질문에서의 Kiwi 비교, 두 RAG 경로에서 확인한 회귀, 최신 연구의 제품 반영 결과.
 - [Benchmark Protocol](research/benchmark_protocol.md) — Standards for ground-truth-free benchmarking, configuration fingerprints, and reporting rules.
 - [Experiment Design Guide](research/experiment_design.md) — Controlled experiment methodologies for linear, branching, retry, and cyclic pipelines.
 - [Limitations & Scope Definition](research/limitations.md) — Explicit boundaries: no KG quality scoring, no causal guarantees, no fake overall scores.

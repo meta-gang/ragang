@@ -68,7 +68,7 @@ class ExternalObservationTests(unittest.TestCase):
             return [tuple(p["_Performance__" + field] for field in ("metric", "unit", "direction", "metric_version"))
                     for p in records(request)]
 
-        expected = [("Context Sufficiency", "binary", "higher", "1"), ("Answer Abstention", "binary", None, "1"),
+        expected = [("Context Sufficiency", "binary", "higher", "2"), ("Answer Abstention", "binary", None, "1"),
                     ("Query Term Coverage", "%", "higher", "2")]
         for key in run:
             self.assertEqual(identities(key), expected)
