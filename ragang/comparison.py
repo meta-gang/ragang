@@ -240,14 +240,19 @@ def pair_query_states(baseline_states: dict[str, dict], candidate_states: dict[s
     Duplicate text first uses common IDs, then insertion-order occurrence. Counts
     and ambiguity are reported; query content itself is never copied to reports.
     """
+    def history_digest(state):
+        metadata = state.get("run_metadata")
+        digest = metadata.get("conversation_digest") if isinstance(metadata, dict) else None
+        return digest if isinstance(digest, str) else ""
+
     def identity(query_id, state):
         sample_id = state.get("sample_id")
         if isinstance(sample_id, (str, int)) and not isinstance(sample_id, bool) and str(sample_id):
             return "sample_id", str(sample_id)
         query = state.get("query", state.get("_State__query"))
         if isinstance(query, str) and query:
-            return "query_text", query
-        return "query_id", query_id
+            return "query_text", query, history_digest(state)
+        return "query_id", query_id, history_digest(state)
     groups = []
     for states in (baseline_states, candidate_states):
         grouped = defaultdict(list)
@@ -270,9 +275,10 @@ def pair_query_states(baseline_states: dict[str, dict], candidate_states: dict[s
         ordered.extend(zip([state for qid, state in left if qid not in common_ids],
                            [state for qid, state in right if qid not in common_ids]))
         for first, second in ordered:
-            first_query, second_query = first.get("query"), second.get("query")
-            if (key[0] == "sample_id" and isinstance(first_query, str)
-                    and isinstance(second_query, str) and first_query != second_query):
+            first_query = first.get("query", first.get("_State__query"))
+            second_query = second.get("query", second.get("_State__query"))
+            different_text = isinstance(first_query, str) and isinstance(second_query, str) and first_query != second_query
+            if key[0] == "sample_id" and (different_text or history_digest(first) != history_digest(second)):
                 content_mismatches += 1
                 continue
             pairs.append((first, second))
@@ -315,7 +321,7 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
     if pairing["duplicate_query_groups"]:
         warnings.append("중복 질문은 공통 ID 뒤에 입력 순서의 발생 횟수로 대응했습니다. 안정적인 sample_id를 사용하세요.")
     if pairing["sample_id_content_mismatches"]:
-        warnings.append("같은 sample_id의 질문 내용이 달라 해당 쌍을 제외했습니다.")
+        warnings.append("같은 sample_id의 질문 또는 앞선 대화가 달라 해당 쌍을 제외했습니다.")
     if pairing["duplicate_sample_ids"]:
         warnings.append("sample_id가 중복된 그룹은 안정적으로 대응할 수 없어 비교에서 제외했습니다.")
     empty_metric = {"mean": None, "evaluated": 0, "not_evaluated": 0, "coverage": None,

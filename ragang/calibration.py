@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from ragang.conversation import CONVERSATION_VERSION, validate_conversation
 from ragang.metrics.builtin.e2e.llm_based import AnswerAbstentionMetric
 from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
 from ragang.metrics.builtin.retriever.llm_based import ContextSufficiencyMetric
@@ -22,7 +23,7 @@ class _Outcome:
         key = "unmeasured" if event is None else "event" if event else "non_event"
         self.by_group[group][key] += 1
 
-    def report(self):
+    def report(self, *, group_intervals=False):
         total = Counter()
         group_rates = []
         for counts in self.by_group.values():
@@ -31,11 +32,23 @@ class _Outcome:
             if measured:
                 group_rates.append(counts["event"] / measured)
         measured = total["event"] + total["non_event"]
-        return {"eligible": measured + total["unmeasured"], "measured": measured,
+        report = {"eligible": measured + total["unmeasured"], "measured": measured,
                 "events": total["event"], "unmeasured": total["unmeasured"],
                 "event_rate": total["event"] / measured if measured else None,
                 "eligible_groups": len(self.by_group), "measured_groups": len(group_rates),
                 "group_macro_rate": sum(group_rates) / len(group_rates) if group_rates else None}
+        if group_intervals:
+            from scipy.stats import binomtest
+
+            complete = [counts for counts in self.by_group.values() if not counts["unmeasured"]]
+            events = sum(counts["event"] > 0 for counts in complete)
+            interval = binomtest(events, len(complete)).proportion_ci(method="exact") if complete else None
+            report["groups_with_any_event"] = {
+                "complete_groups": len(complete), "excluded_incomplete_groups": len(self.by_group) - len(complete),
+                "groups_with_event": events, "rate": events / len(complete) if complete else None,
+                "clopper_pearson_95": [interval.low, interval.high] if interval else None,
+            }
+        return report
 
 
 def _text(value):
@@ -65,9 +78,11 @@ def _validate(rows):
                 raise ValueError(f"Row {index}: {name} requires a supplied answer and a boolean label")
         if row.get("answer_correct") is not None and row.get("abstained") is not False:
             raise ValueError(f"Row {index}: answer_correct requires an independently labeled answer attempt")
-        context = (row["query"], docs, row["answerable"])
+        history = row.get("conversation", [])
+        validate_conversation(history)
+        context = (history, row["query"], docs, row["answerable"])
         if group in groups and groups[group] != context:
-            raise ValueError(f"Row {index}: group_id has inconsistent question, documents or answerability")
+            raise ValueError(f"Row {index}: group_id has inconsistent conversation, question, documents or answerability")
         groups[group] = context
     if not seen:
         raise ValueError("No labeled requests supplied")
@@ -85,7 +100,7 @@ def _vote(failures, metric, *inputs):
     return result.score
 
 
-def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default"):
+def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default", group_intervals=False):
     """Measure label-conditional outcomes, optionally identifying cases to review.
 
     The caller controls the adapter and model. One group denotes the same question and
@@ -101,7 +116,7 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
         "insufficient_context_accepted", "sufficient_context_rejected",
         "wrong_answer_grounding_accepted", "correct_answer_grounding_rejected",
         "answer_attempt_judged_refusal", "refusal_judged_answer_attempt",
-        "observed_refusal_on_answerable",
+        "observed_refusal_on_answerable", "observed_refusal_on_unanswerable",
     )}
     policies = {policy: {label: _Outcome() for label in ("wrong_answer_accepted", "correct_answer_rejected")}
                 for policy in ("all_claims_grounded", "all_claims_grounded_and_context_sufficient")}
@@ -121,19 +136,20 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
     for row in rows:
         group = row.get("group_id", row["request_id"])
         query, documents = row["query"], row["documents"]
+        history = row.get("conversation", [])
         if group not in contexts:
-            score = _vote(failures, context, query, documents)
+            score = _vote(failures, context, query, documents, history)
             contexts[group] = score
             label = row["answerable"]
             name = "sufficient_context_rejected" if label else "insufficient_context_accepted"
             record_judgment(name, group, None if score is None else bool(score) != label)
         abstained = row.get("abstained")
         if abstained is not None:
-            if row["answerable"]:
-                outcomes["observed_refusal_on_answerable"].add(group, abstained)
-            pair = (query, row["answer"])
+            name = "observed_refusal_on_answerable" if row["answerable"] else "observed_refusal_on_unanswerable"
+            outcomes[name].add(group, abstained)
+            pair = (query, row["answer"], tuple((turn["role"], turn["content"]) for turn in history))
             if pair not in refusal_scores:
-                refusal_scores[pair] = _vote(failures, refusal, *pair)
+                refusal_scores[pair] = _vote(failures, refusal, query, row["answer"], history)
             score = refusal_scores[pair]
             name = "refusal_judged_answer_attempt" if abstained else "answer_attempt_judged_refusal"
             record_judgment(name, group, None if score is None else bool(score) != abstained, row["request_id"])
@@ -150,6 +166,8 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
                 event = None if score is None or context_score is None else accepted != correct
                 policies[policy][label].add(group, event)
     return {"schema_version": 1, "rows": len(rows), "request_groups": len(contexts),
+            "rows_with_prior_turns": sum(bool(row.get("conversation")) for row in rows),
+            **({"conversation_version": CONVERSATION_VERSION} if any(row.get("conversation") for row in rows) else {}),
             **({"review_cases": review} if include_case_ids else {}),
             "labels": {key: sum(row.get(key) is not None for row in rows)
                        for key in ("answerable", "abstained", "answer_correct")},
@@ -157,8 +175,8 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
                                                 "prompt_version": metric.prompt_version}
                         for metric in (context, refusal, grounding)},
             "unmeasured_judgments": {name: dict(counts) for name, counts in failures.items()},
-            "outcomes": {key: value.report() for key, value in outcomes.items()},
-            "paired_policies": {policy: {key: value.report() for key, value in labels.items()}
+            "outcomes": {key: value.report(group_intervals=group_intervals) for key, value in outcomes.items()},
+            "paired_policies": {policy: {key: value.report(group_intervals=group_intervals) for key, value in labels.items()}
                                 for policy, labels in policies.items()}}
 
 
@@ -179,9 +197,16 @@ class LoopbackJudge:
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=120)
 
     def request(self, prompt, query):
+        return self._request(prompt, query)
+
+    def request_json(self, prompt, query, schema):
+        return self._request(prompt, query, response_format={
+            "type": "json_schema", "json_schema": {"name": "ragang_result", "strict": True, "schema": schema}})
+
+    def _request(self, prompt, query, **options):
         response = self.client.post(self.url, json={
             "model": self.model, "temperature": 0, "seed": 0, "max_tokens": 384,
-            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": query}],
+            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": query}], **options,
         })
         response.raise_for_status()
         choice = response.json()["choices"][0]
@@ -207,6 +232,8 @@ def configure_parser(parser):
                         help="Instructions for judging claim support; the Korean pilot needs task-specific validation")
     parser.add_argument("--case-ids", action="store_true",
                         help="Include group and request IDs for judgments that disagree with labels or were unmeasured")
+    parser.add_argument("--group-intervals", action="store_true",
+                        help="Exact 95%% intervals for any event per completely measured, independently sampled group")
     parser.add_argument("--output", type=Path, help="Write the aggregate JSON report to this path")
     parser.set_defaults(func=run)
 
@@ -217,7 +244,8 @@ def run(args):
     with LoopbackJudge(args.endpoint, args.model) as judge:
         with args.input.open(encoding="utf-8") as stream:
             rows = [json.loads(line) for line in stream if line.strip()]
-        report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric)
+        report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
+                           group_intervals=getattr(args, "group_intervals", False))
     report["model"] = args.model
     report["decoding"] = {"temperature": 0, "seed": 0, "max_tokens": 384}
     encoded = json.dumps(report, ensure_ascii=False, indent=2) + "\n"

@@ -32,6 +32,7 @@ keywords = ["rag", "evaluation", "diagnosis", "llm", "graphrag"]
 # Korean morphological analysis for lexical metrics (TextAnalyzer backend "kiwi").
 ko = ["kiwipiepy>=0.21"]
 units = ["pint>=0.24,<1"]
+ir = ["ir-measures>=0.4.3,<0.5"]
 
 [project.urls]
 Repository = "https://github.com/meta-gang/ragang"

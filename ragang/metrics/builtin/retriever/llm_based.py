@@ -45,6 +45,7 @@ from typing import List
 # --- 공통 기반 클래스 및 어댑터 import ---
 from ragang.core.bases.abstracts.base_module import BaseMetric
 from ragang.core.bases.datas.performance import Performance
+from ragang.conversation import CONVERSATION_VERSION, prior_turn_input
 from ragang.evaluator import evaluator_provenance
 from ragang.metrics.builtin.retriever.non_llm_based import PrecisionMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
@@ -151,6 +152,7 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
     :param max_doc_chars: Character budget per document shown to the judge.
     """
 
+    conversation_version = CONVERSATION_VERSION
     metric_version = "2"
     prompt_version = "context-sufficiency-v2"
     result_name = "Context Sufficiency"
@@ -173,9 +175,12 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
                            _eval=failure is None, failure=failure, scope=scope, evidence=evidence,
                            direction=self.result_direction, metric_version=self.result_metric_version)
 
-    def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
+    def evaluate(self, query: str, ret_docs: List[str], conversation=None) -> Performance:
         if not (valid_text(query) and valid_texts(ret_docs)):
             return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
+        history_instruction, history_data, failure = prior_turn_input(conversation)
+        if failure:
+            return self._result(failure=failure)
         shown = ret_docs[:self.max_docs]
         scope = {
             "signal": "context_sufficiency",
@@ -184,7 +189,9 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
             "documents_truncated": len(ret_docs) > len(shown)
             or any(len(document) > self.max_doc_chars for document in shown),
         }
-        prompt = (
+        if conversation:
+            scope["prior_turns"] = len(conversation)
+        prompt = history_instruction + (
             "You decide whether retrieved context is SUFFICIENT to answer a question.\n"
             "Sufficient means the context contains all information needed to give a definitive "
             "answer, possibly by combining several passages. It is insufficient when key facts are "
@@ -199,7 +206,7 @@ class ContextSufficiencyMetric(BaseBuiltinMetric):
             'Return ONLY a JSON object: {"sufficient": true|false, "reason": "<one sentence>"}.'
         )
         documents = "\n".join(f"[{index}] {document[:self.max_doc_chars]}" for index, document in enumerate(shown))
-        user_query = f"<Question>\n{query}\n</Question>\n<Context>\n{documents}\n</Context>"
+        user_query = history_data + f"<Question>\n{query}\n</Question>\n<Context>\n{documents}\n</Context>"
         text = judge_text(self.llm_adapter, prompt, user_query)
         parsed = judge_json_object(text, "sufficient")
         if parsed is None:

@@ -51,7 +51,7 @@ _EXPLICIT_PROVENANCE_FIELDS = {
     "prompt_version", "corpus_version", "dataset_version", "metric_version", "evaluation_kind",
     "model_digest", "model_revision", "model_version", "configuration_version",
     "temperature", "seed", "top_p", "top_k", "max_tokens", "num_predict",
-    "repeat_penalty",
+    "repeat_penalty", "conversation_version",
 }
 _STRUCTURAL_FIELDS = {
     "dependency",

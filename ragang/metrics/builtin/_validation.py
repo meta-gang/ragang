@@ -76,12 +76,13 @@ def pairwise_cosine_mean(unit_vectors):
     return float(np.clip(total / (count * (count - 1)), -1.0, 1.0))
 
 
-def judge_text(adapter, prompt, query):
+def judge_text(adapter, prompt, query, *, schema=None):
     """Return usable text from the legacy judge contract without logging its payload."""
     if adapter is None:
         return None
     try:
-        response = adapter.request(prompt, query)
+        structured_request = getattr(adapter, "request_json", None) if schema is not None else None
+        response = structured_request(prompt, query, schema) if callable(structured_request) else adapter.request(prompt, query)
     except Exception:
         return None
     if isinstance(response, dict) and "error" not in response and valid_text(response.get("text")):

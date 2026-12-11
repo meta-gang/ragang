@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import time
 
+from ragang.conversation import validate_conversation
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.packet import Packet
 from ragang.core.bases.datas.state import State
@@ -19,8 +20,9 @@ from ragang.evaluator import attach_evaluator_context, evaluator_provenance, uns
 
 
 _BINDING = "external-observation-v1"
-_INPUTS = {"observed.query", "observed.gen", "observed.ret_docs", "observed.documents"}
-_FIELDS = {"request_id", "release", "query", "answer", "documents", "checks", "sample_id", "observed_at", "status"}
+_INPUTS = {"observed.query", "observed.gen", "observed.ret_docs", "observed.documents",
+           "observed.sample_id", "observed.conversation"}
+_FIELDS = {"request_id", "release", "query", "answer", "documents", "checks", "sample_id", "observed_at", "status", "conversation"}
 
 
 class ObservationError(ValueError):
@@ -56,6 +58,13 @@ def _normalize(event):
     row["status"] = event.get("status") or ("completed" if row["answer"] else None)
     if event.get("sample_id") is not None:
         row["sample_id"] = _text(event["sample_id"], "sample_id")
+    if "conversation" in event:
+        try:
+            validate_conversation(event["conversation"])
+        except ValueError as exc:
+            raise ObservationError("conversation must contain valid earlier user or assistant messages") from exc
+        if event["conversation"]:
+            row["conversation"] = event["conversation"]
     if event.get("observed_at") is not None:
         try:
             observed = datetime.fromisoformat(_text(event["observed_at"], "observed_at"))
@@ -208,6 +217,8 @@ class ObservationEvaluator:
         state.run_metadata = {"source": "external_observation", "release": row["release"], "run_id": run_id,
                               "config_fingerprint": self.config_id, "observation_digest": digest,
                               "started_at": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()}
+        if "conversation" in row:
+            state.run_metadata["conversation_digest"] = _digest(row["conversation"])
         if "observed_at" in row:
             state.run_metadata["observed_at"] = row["observed_at"]
         return ts, state
@@ -217,13 +228,16 @@ class ObservationEvaluator:
         if "sample_id" in row:
             state.sample_id = row["sample_id"]
         data = {"query": row["query"], "gen": row["answer"]}
+        if "conversation" in row:
+            data["conversation"] = row["conversation"]
         if row["checks"]:
             data["checks"] = row["checks"]
         if "documents" in row:
             data["ret_docs"] = [doc["text"] for doc in row["documents"]]
             data["sources"] = [{k: v for k, v in doc.items() if k != "text"} for doc in row["documents"]]
         inputs = {"observed.query": row["query"], "observed.gen": row["answer"],
-                  "observed.ret_docs": data.get("ret_docs"), "observed.documents": row.get("documents")}
+                  "observed.ret_docs": data.get("ret_docs"), "observed.documents": row.get("documents"),
+                  "observed.sample_id": row.get("sample_id"), "observed.conversation": row.get("conversation", [])}
         inputs.update({f"checks.{k}": v for k, v in row["checks"].items()})
         performances = []
         start = time.monotonic()

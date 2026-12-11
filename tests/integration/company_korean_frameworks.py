@@ -4,29 +4,17 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 
 from observed_frameworks import make_graph
-from ragang.core.bases.abstracts.base_metric import BaseMetric
-from ragang.core.bases.datas.performance import Performance
 from ragang.core.utils.cli import get_history
+from ragang.metrics.builtin.retriever.ranking import RankedRetrievalMetric
 from ragang.metrics.builtin.text_analysis import TextAnalyzer
 from ragang.observations import ObservationEvaluator
 
 
 CORPUS = Path(__file__).resolve().parents[2] / "examples/korean_judge/company_sources.json"
-
-
-class LabeledPassageHit(BaseMetric):
-    def __init__(self, labels, k):
-        super().__init__(["observed.query", "observed.documents"])
-        self._labels = labels
-        self.k = k
-        self.result_name = f"Labeled passage in top {k}"
-
-    def evaluate(self, query, documents):
-        hit = any(doc["source_id"] == self._labels[query] for doc in documents[:self.k])
-        return Performance(metric=self.result_name, unit="binary", direction="higher", score=int(hit))
 
 
 def run(path, project):
@@ -40,11 +28,14 @@ def run(path, project):
         assert source["url"] and source["snapshot"] and case["lines"]
         key = f"{case['source']}/{case['id']}"
         corpus[key] = case["document"]
-        labels[case["query"]] = key
+        labels[case["id"]] = {key: 1}
     n = len(fixture["cases"])
     assert len(labels) == len(corpus) == len({row["id"] for row in fixture["cases"]}) == n
     report = {"corpus_sha256": version, "questions": n, "retrieval": {}}
     saved_ranks = {}
+    settings = [("Recall", 1), ("Recall", 2), ("RR", 2), ("nDCG", 2)]
+    metrics = [RankedRetrievalMetric(["observed.sample_id", "observed.documents"], qrels=labels, measure=name, k=k)
+               for name, k in settings]
     kiwi = TextAnalyzer("kiwi")
     for processing in ("native", "kiwi"):
         indexed = corpus if processing == "native" else {key: " ".join(kiwi.tokens(text)) for key, text in corpus.items()}
@@ -52,7 +43,7 @@ def run(path, project):
         for framework in ("haystack", "llamaindex"):
             expected = {}
             flow = f"{framework}-{processing}"
-            evaluator = ObservationEvaluator(flow, [LabeledPassageHit(labels, k) for k in (1, 2)], project_root=project)
+            evaluator = ObservationEvaluator(flow, metrics, project_root=project)
             for case in fixture["cases"]:
                 query = case["query"]
                 search = query if processing == "native" else " ".join(kiwi.tokens(query))
@@ -79,12 +70,15 @@ def run(path, project):
                 assert (documents, state["gen"]) == expected[key]
                 assert state["query"] == case["query"] and state["sample_id"] == key
                 ids = [d["source_id"] for d in documents]
-                gold = labels[case["query"]]
+                gold, = labels[key]
                 rank = ids.index(gold) + 1 if gold in ids else 3
                 ranks[key] = rank
-                for k, performance in zip((1, 2), packet["performances"], strict=True):
-                    assert performance["_Performance__metric"] == f"Labeled passage in top {k}"
-                    assert performance["_Performance__score"] == (rank <= k)
+                scores = [float(rank == 1), float(rank <= 2), 1 / rank if rank <= 2 else 0,
+                          1 / math.log2(rank + 1) if rank <= 2 else 0]
+                for metric, score, performance in zip(metrics, scores, packet["performances"], strict=True):
+                    assert performance["_Performance__metric"] == metric.result_name
+                    assert performance["_Performance__did_eval"] and math.isclose(performance["_Performance__score"], score)
+                for k in (1, 2):
                     counts[f"top_{k}"] += rank <= k
                 counts["same_source_but_wrong_first_passage"] += bool(
                     ids and rank != 1 and ids[0].split("/")[0] == case["source"])
