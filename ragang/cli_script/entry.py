@@ -7,6 +7,7 @@ from .gen import run as gen_run
 from .run import run as run_run
 from .compare import run as compare_run
 from .observe import run as observe_run
+from ragang.calibration import configure_parser as configure_calibration
 
 
 def main():
@@ -33,6 +34,8 @@ def main():
     parser_observe.add_argument("--storage", choices=("auto", "sqlite", "json"), default="auto",
                                 help="Use SQLite for new flows and retain existing JSON histories by default")
     parser_observe.set_defaults(func=observe_run)
+
+    configure_calibration(subparsers.add_parser("calibrate", help="Check a local judge against labeled RAG requests"))
 
     # $ ragang run
     parser_run = subparsers.add_parser("run", help="Run RAGANG project at cli ")

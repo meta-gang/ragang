@@ -37,6 +37,21 @@ SQuAD 1.1 개발 데이터의 여섯 문서에서 각각 처음 여덟 단락과
 
 이 시나리오의 최종 답변과 판정기는 결과를 재현할 수 있도록 시험용으로 구성했습니다. 운영 모델의 한국어 판정 정확도는 별도의 사람이 검수한 요청으로 측정해야 합니다.
 
+## 한국어 회사 자료에서 정답 문단 찾기
+
+12개 발행처의 공개 자료 18개에서 작성한 한국어 질문 27개와 사례별 근거 문단 27개를 같은 LangGraph에 넣었습니다. 각 질문에 지정된 문단 ID가 검색된 순위를 셌습니다. 채널톡의 Polling 제한 시간과 페이지 처리는 같은 안내 줄을 인용하지만, 서로 다른 사실을 담은 문단이어서 한쪽을 다른 쪽의 정답으로 세지 않았습니다. [질문·원문 위치·사례 ID](../../examples/korean_judge/company_sources.json)
+
+| 검색기와 색인·질문 전처리 | 정답 문단이 1위 | 정답 문단이 2위 이내 |
+| --- | ---: | ---: |
+| Haystack BM25 기본 | 24/27 | 24/27 |
+| Haystack BM25 + Kiwi | 23/27 | 26/27 |
+| LlamaIndex TF-IDF 기본 | 19/27 | 23/27 |
+| LlamaIndex TF-IDF + Kiwi | 26/27 | 27/27 |
+
+Kiwi 0.25.1 조건에서는 색인 텍스트와 검색어에서 같은 방식으로 내용어를 추출했습니다. 두 검색기의 설정과 반환할 원문은 고정했습니다. Haystack은 한글을 글자 단위로도 검색하므로 Kiwi 전처리 후에도 한글 내용어가 다시 나뉩니다. 네이버 로그인 변경사항 질문에서는 기존 1위였던 정답이 2위로 밀렸습니다. LlamaIndex에서는 부트페이 토큰 유효기간 질문의 1위가 같은 README의 예약 결제 문단에서 유효기간 문단으로 바뀌었습니다.
+
+108개 요청에서 반환한 문단 216개의 출처·사례 ID, 자료 버전, 순서와 원문을 SQLite 이력과 대조했습니다. 이 수치는 선정한 27문항의 검색 결과입니다. 생성 답변의 정확도와 회사별 운영 성능은 별도 검증 대상입니다.
+
 ## 수집 지연과 복구
 
 한 클라우드 호스트의 로컬 디스크에서 네 생산자가 초당 200건을 목표로 요청을 보냈습니다. 관측된 평균 입력은 초당 179.8건이었습니다. 같은 호스트에서 회귀 테스트와 브라우저 검증도 실행 중이었습니다. 평가 결과의 일부가 저장된 시점에 평가기 프로세스를 강제 종료한 뒤 0.35초 후 다시 시작했습니다. 재시작과 초기화 중에도 서비스 로그에는 요청을 계속 썼습니다.
@@ -63,6 +78,8 @@ python -m pip install 'haystack-ai==3.5.0' 'llama-index-core==0.14.26' 'langgrap
 curl -fL -o squad-dev-v1.1.json https://github.com/rajpurkar/SQuAD-explorer/raw/eee5fdbf62f8613a7812b03419e6b29617b74fd1/dataset/dev-v1.1.json
 HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/observed_frameworks.py squad-dev-v1.1.json ./release-public
 HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/observed_selective_scenarios.py ./release-verdicts
+python -m pip install 'kiwipiepy==0.25.1' 'kiwipiepy-model==0.25.0'
+HAYSTACK_TELEMETRY_ENABLED=false python tests/integration/company_korean_frameworks.py ./release-company-ko
 python tests/integration/observation_recovery.py --project ./release-load
 python tests/integration/dashboard_personas.py --cli "$(command -v ragang)" --chromium "$(command -v chromium)" --load-project ./release-load --public-project ./release-public
 ```

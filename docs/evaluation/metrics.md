@@ -36,7 +36,7 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 | --- | --- | --- | --- | --- |
 | `AnswerContextSimilarity` | Answer와 각 chunk cosine의 절댓값 평균 | `ret_docs, gen` → `ACS`, ↑ | 절댓값이 반대 방향 embedding을 숨길 수 있고 grounding 증명 아님 | 문서 없음, embedding 실패 |
 | `AnswerCentricSimilarityVariance` | Answer-chunk cosine을 angle로 바꿔 `1 - Var(angle)` | `ret_docs, gen` → `ACSV`, ↑ 일관성 | Calibrated `[0,1]` 보장 없음; relevance와 분리 필요 | 문서 2개 미만, embedding 실패 |
-| `MutualInformation_KSG` | Chunk별 `(cos(answer,chunk), cos(query,chunk))` pair의 KSG MI; 음수 추정은 0 clamp | `ret_docs, generation, query` → `MI_GC_KSG`, ↑ dependency | Sample 수가 top-k라 작은 retrieval에서 고분산; MI가 correctness 아님 | Chunk 2개 미만, embedding 실패 |
+| `MutualInformation_KSG` | 문서별 답변·질문 코사인 값 쌍으로 KSG 상호정보량 추정. 음수 추정값은 0으로 기록 | `ret_docs, generation, query` → `MI_GC_KSG`, nats | 작은 검색 집합에서는 추정값이 크게 흔들림 | 문서 2개 미만, 한쪽 값이 일정함, 반복 값으로 이웃 거리가 0, 임베딩 실패 |
 | `RetrievalDeviationfromAnswer` | Normalize한 chunk-answer 차이 vector의 dispersion `d`에 `1/(1+d)` | `ret_docs, gen` → `RDA`, ↑ 낮은 dispersion | 중심화에서 answer 벡터가 소거되어 문서 벡터의 분산과 동일 | 문서 없음, embedding/zero-norm 문제로 invalid score |
 | `RetrievaltopkMeanAnswerSimilarity` | Query similarity 최대 drop으로 top-k 선택, answer와 top-k/full centroid 차이에 sigmoid 보정 | `ret_docs, gen, query` → `RMAS`, heuristic | Dynamic split과 식이 calibration되지 않았고 corpus/model에 민감 | Chunk 2개 미만, embedding 실패 |
 
@@ -61,7 +61,7 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 | `E2ESYNRelevancyMetric` | LLM이 query intention과 answer relevance를 Y/N 판정 | `query, gen` → 1/0, ↑ | Prompt가 correctness를 의도적으로 제외; judge generosity/calibration 문제 | API 실패, Y/N 외 응답 |
 | `E2EScoringRelevancyMetric` | LLM 0/1/2 relevance rubric을 2로 나눔 | `query, gen` → `[0,1]`, ↑ | 3단계 ordinal judge; correctness를 평가하지 않음 | API 실패, 0/1/2 외 또는 parse 실패 |
 | `AnswerAbstentionMetric` *(LLM judge)* | 최종 답변이 거절·“모름”·근거 없음 안내·되묻기만 하는지 판정. 1=회피, 0=답변 시도 | `query, gen` → `binary`, 방향 없음 | 정답 여부를 판정하지 않음. `ContextSufficiencyMetric`과 함께 해석 | API 실패, JSON/boolean 외 응답 |
-| `E2EQGenRelevancyMetric` | Answer에서 예상 질문들을 생성하고 원 query와 embedding cosine 평균 | `query, gen` → cosine 기반 점수, ↑ | Generated question 품질과 embedding model에 동시에 의존 | LLM/parse/embedding 실패, 생성 질문 없음 |
+| `E2EQGenRelevancyMetric` | 답변을 보고 생성한 예상 질문 3개와 원래 질문의 코사인 유사도 평균 | `query, gen` → -1에서 1 | 결과는 질문 생성 모델과 임베딩 모델에 의존 | 판정기·임베딩 오류, 형식 오류, 예상 질문 개수 부족·초과 또는 중복 |
 
 ## 신뢰도 보고 규칙
 
@@ -162,6 +162,12 @@ None이어야 합니다. 메타데이터에는 유한한 JSON 기본형만 허�
 
 
 ### 2026-12 변경: 형태소 기반 어휘 지표, 선택적 생성 신호, 비교 불확실성
+
+**답변이 원래 질문과 얼마나 관련 있는지 볼 때** `E2EQGenRelevancyMetric` v2는 판정기가 JSON 배열에 서로 다른 예상 질문 3개를 반환했을 때 평균을 계산합니다. 예컨대 판정기가 “질문을 생성할 수 없습니다”라고 한 줄만 보내면 측정 실패로 표시합니다. 기존 이력과 배포 차이를 비교하려면 두 배포 모두 v2로 평가하세요.
+
+**같은 문서가 반복될 때** `MutualInformation_KSG` v2는 중복된 유사도 쌍 때문에 k번째 이웃까지 거리가 0이 되면 추정에 쓸 정보가 부족하다고 기록합니다. 0으로 측정된 상호정보량과 구분할 수 있습니다. 평가 범위에 문서 수와 실제 사용한 k가 남습니다. SciPy로 각 표본의 이웃을 조회하고 원 논문의 열린 구간으로 주변 표본 수를 셉니다. [KSG 추정 방법](https://doi.org/10.1103/PhysRevE.69.066138) · [SciPy 거리 조회](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.query_ball_point.html)
+
+주장별 근거 판정에 잘못된 유니코드 문자 또는 무한대가 포함되면 `invalid_judge_output`으로 기록합니다. 사용자 정의 평가기가 이력에 저장할 수 없는 문자열을 점수 이름이나 근거에 넣어도 해당 지표의 측정 실패와 서비스 요청은 함께 저장됩니다.
 
 **어휘 지표 버전 2.** `KeywordMatchingMetric`, `JaccardSimilarityMetric`, token 모드의
 `PrecisionMetric`은 `str.split()` 대신 `ragang.metrics.builtin.text_analysis.TextAnalyzer`를

@@ -66,7 +66,7 @@ class Request(TypedDict, total=False):
     answer: str
 
 
-def make_graph(corpus, *, document_version="squad-1.1"):
+def make_graph(corpus, *, document_version="squad-1.1", indexed_corpus=None):
     from haystack import Document, Pipeline
     from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
     from haystack.document_stores.in_memory import InMemoryDocumentStore
@@ -76,11 +76,12 @@ def make_graph(corpus, *, document_version="squad-1.1"):
     from llama_index.core.schema import TextNode
     from sklearn.feature_extraction.text import TfidfVectorizer
 
+    indexed = corpus if indexed_corpus is None else indexed_corpus
     store = InMemoryDocumentStore()
-    store.write_documents([Document(id=key, content=text) for key, text in corpus.items()])
+    store.write_documents([Document(id=key, content=text) for key, text in indexed.items()])
     pipeline = Pipeline()
     pipeline.add_component("retriever", InMemoryBM25Retriever(document_store=store, top_k=2))
-    vectorizer = TfidfVectorizer(stop_words="english").fit(corpus.values())
+    vectorizer = TfidfVectorizer(stop_words="english").fit(indexed.values())
 
     class LocalTfidf(BaseEmbedding):
         def _get_text_embedding(self, text):
@@ -92,11 +93,12 @@ def make_graph(corpus, *, document_version="squad-1.1"):
         async def _aget_query_embedding(self, query):
             return self._get_query_embedding(query)
 
-    index = VectorStoreIndex([TextNode(id_=key, text=text) for key, text in corpus.items()], embed_model=LocalTfidf())
+    index = VectorStoreIndex([TextNode(id_=key, text=text) for key, text in indexed.items()], embed_model=LocalTfidf())
     vector_search = index.as_retriever(similarity_top_k=2)
 
     def as_document(key, text):
-        return {"text": text, "source_id": key, "version": document_version}
+        assert indexed[key] == text
+        return {"text": corpus[key], "source_id": key, "version": document_version}
 
     def haystack_search(request):
         result = pipeline.run({"retriever": {"query": request["search"]}})

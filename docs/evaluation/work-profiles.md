@@ -102,8 +102,26 @@ ACS measures absolute cosine similarity and RDA measures the spread of retrieved
 document vectors. Their score charts are available under **Show experimental metric
 scores**. All recorded attempts still contribute to evaluator coverage.
 
+## 단위가 있는 정책값 비교
+
+모델이 단위를 바꾸어 답해도 값이 맞는지 확인하려면 `pip install 'ragang[units]'`로 Pint를 설치한다. 프로젝트의 `evaluation_profiles.json`에 기간 안내 기준을 등록한 뒤, `metrics.py`에서 해당 기준에 연결한다. 예를 들어 부트페이 백엔드 문서에 명시된 액세스 토큰 수명은 30분이다. [부트페이 Python SDK 문서](https://github.com/bootpay/backend-python/blob/c32873db6108ed62a82df62ebe1703401d301798/README.md#L92)
+
+```python
+from pathlib import Path
+from ragang.metrics.quantities import ExactQuantityCheck
+
+def metrics():
+    return [ExactQuantityCheck(
+        ["observed.gen"], "api_support", "token_lifetime",
+        expected="30분", rubric_version="bootpay-c32873d",
+        project_root=Path(__file__).resolve().parent,
+    )]
+```
+
+이 예시는 답변 형식을 숫자와 단위 하나로 정한 요청에 사용한다. `1,800초`는 충족, `30초`는 미충족, `30분 또는 90분`은 미평가다. 구조화된 RAG에서는 `observed.gen` 대신 서비스가 추출한 단일 필드를 연결할 수 있다. 기간은 고정 길이를 사용하므로 영업일과 달력상의 한 달은 미평가다. 데이터 크기는 `MB`와 `MiB`를 구분하고 관행에 따라 뜻이 달라질 수 있는 `KB`는 미평가로 둔다. 정책이나 단위 관례가 바뀌면 기준 버전을 갱신한다. 이 판정은 연결한 필드 하나에 적용된다. [Pint의 단위 변환](https://pint.readthedocs.io/en/stable/getting/tutorial.html)
+
 ## Dashboard build
 
 The packaged dashboard was built from `meta-gang/RAG-APP-UI` commit
-`c7e02c8f9c544004a85becd4c6ba147c4a3af206` using Node 26.7.0 and npm 11.19.0.
+`169fbf2a1670df9a0f2b0b0100d08295b6cf1111` using Node 26.7.0 and npm 11.19.0.
 The backend packaging manifest lists all 12 emitted files.

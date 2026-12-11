@@ -194,6 +194,8 @@ def safe_failure(error: BaseException | None = None) -> dict:
         message = _redact_message(str(error).replace("\n", " ")[:500])
     except Exception:
         message = "The failure has no readable message."
+    if not _utf8_string(message):
+        message = "The failure has no readable message."
     return {"type": type(error).__name__, "message": message}
 
 
@@ -206,18 +208,30 @@ def valid_score_value(value: Any) -> bool:
         return False
 
 
+def _utf8_string(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _json_metadata_value(value: Any, depth: int = 0) -> bool:
     """Accept bounded-depth JSON-native metadata; reject cycles and objects."""
     if depth > 32:
         return False
-    if value is None or isinstance(value, (str, bool, int)):
+    if isinstance(value, str):
+        return _utf8_string(value)
+    if value is None or isinstance(value, (bool, int)):
         return True
     if isinstance(value, float):
         return math.isfinite(value)
     if isinstance(value, list):
         return all(_json_metadata_value(item, depth + 1) for item in value)
     if isinstance(value, dict):
-        return all(isinstance(key, str) and _json_metadata_value(item, depth + 1)
+        return all(_utf8_string(key) and _json_metadata_value(item, depth + 1)
                    for key, item in value.items())
     return False
 
@@ -231,13 +245,13 @@ def performance_metadata_error(performance: dict) -> str | None:
     def field(name, default=None):
         return performance.get(name, performance.get(f"_Performance__{name}", default))
     name = field("metric")
-    if not isinstance(name, str) or not name.strip():
+    if not _utf8_string(name) or not name.strip():
         return "metric must be a non-empty string"
-    if not isinstance(field("unit", ""), str):
+    if not _utf8_string(field("unit", "")):
         return "unit must be a string"
     for name in ("direction", "metric_version"):
         value = field(name)
-        if value is not None and (not isinstance(value, str) or not value.strip()):
+        if value is not None and (not _utf8_string(value) or not value.strip()):
             return f"{name} must be a non-empty string or None"
     evidence = field("evidence", [])
     if not isinstance(evidence, list) or any(not isinstance(item, dict) for item in evidence):

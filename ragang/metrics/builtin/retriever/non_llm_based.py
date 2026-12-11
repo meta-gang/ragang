@@ -37,8 +37,9 @@
 """
 
 from ragang.metrics.builtin._validation import (
-    embedding_failure, embedding_groups, pairwise_cosine_mean, text_input_failure, valid_text, valid_texts,
+    embedding_failure, embedding_groups, text_input_failure, unit_embedding_rows, valid_text, valid_texts,
 )
+from ragang.metrics.builtin.retriever._geometry import cosine_at_least, mean_cosine_distance
 import numpy as np
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
@@ -346,6 +347,8 @@ class NegativeRejectionRateMetric(BaseBuiltinMetric):
     .. note:: 입력되는 벡터들의 크기는 서로 동일해야 합니다.
     """
 
+    metric_version = "2"
+
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
         """
         NRR(Negative Rejection Rate) 점수를 백분율로 계산합니다.
@@ -359,19 +362,17 @@ class NegativeRejectionRateMetric(BaseBuiltinMetric):
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False,
+                               metric_version=self.metric_version, direction="lower",
                                failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
-        query_vecs, doc_vecs = embedding_groups(
-            self.embedding_adapter, [query], ret_docs, cosine=True
-        )
-        if query_vecs.size == 0 or doc_vecs.size == 0:  # embedding api failed
-            return embedding_failure('Negative Rejection Rate Metric', '%')
-        query_vec = query_vecs[0]
-
-        similarities = np.clip(doc_vecs @ query_vec, -1.0, 1.0)
-        irrelevant_count = np.sum(similarities <= 0)
-        rejection_rate = (irrelevant_count / len(doc_vecs)) * 100
-        return Performance(score=rejection_rate, unit='%', metric='Negative Rejection Rate Metric')
+        query_vecs, doc_vecs = embedding_groups(self.embedding_adapter, [query], ret_docs)
+        query_directions, doc_directions = unit_embedding_rows(query_vecs), unit_embedding_rows(doc_vecs)
+        if not query_directions.size or not doc_directions.size:
+            return embedding_failure('Negative Rejection Rate Metric', '%', metric_version=self.metric_version)
+        # cos(q, d) <= 0 iff cos(-q, d) >= 0, including exact orthogonality.
+        rejected = cosine_at_least(-query_vecs[0], doc_vecs, -query_directions[0], doc_directions, 0)
+        return Performance(score=100 * rejected.mean(), unit='%', metric='Negative Rejection Rate Metric',
+                           metric_version=self.metric_version, direction="lower")
 
 
 class PrecisionMetric(BaseBuiltinMetric):
@@ -429,11 +430,18 @@ class PrecisionMetric(BaseBuiltinMetric):
             if self.metric_version == "2":
                 self.result_metric_version = self.metric_version
                 self.result_direction = "higher"
+        else:
+            self.metric_version = "2"
+            self.result_metric_version = self.metric_version
+            self.result_direction = "higher"
 
-    def _result(self, score=None, failure=None):
+    def _result(self, score=None, failure=None, scope=None):
+        scope = dict(scope or {})
+        if self.mode == "token":
+            scope["lexical_analyzer"] = self.lexical_analyzer
         return Performance(score=score, unit=self.result_unit, metric=self.result_name, _eval=failure is None,
                            failure=failure, metric_version=self.result_metric_version, direction=self.result_direction,
-                           scope={"lexical_analyzer": self.lexical_analyzer} if self.mode == "token" else None)
+                           scope=scope)
 
     def evaluate(self, retrieved: List[str], ground_truth: List[str]) -> Performance:
         """
@@ -461,20 +469,20 @@ class PrecisionMetric(BaseBuiltinMetric):
                     relevant_count += 1
 
         elif self.mode == 'embedding':
-            retrieved_embs, ground_truth_embs = embedding_groups(
-                self.embedding_adapter, retrieved, ground_truth, cosine=True
-            )
-
-            if retrieved_embs.size == 0 or ground_truth_embs.size == 0:
-                return embedding_failure('Precision', '0 to 1')
-
-            for ret_emb in retrieved_embs:
-                sims = np.clip(ground_truth_embs @ ret_emb, -1.0, 1.0)
-                if np.max(sims) >= self.threshold:
-                    relevant_count += 1
+            retrieved_embs, reference_embs = embedding_groups(self.embedding_adapter, retrieved, ground_truth)
+            retrieved_dirs = unit_embedding_rows(retrieved_embs)
+            reference_dirs = unit_embedding_rows(reference_embs)
+            if not retrieved_dirs.size or not reference_dirs.size:
+                return embedding_failure('Precision', '0 to 1', metric_version=self.metric_version)
+            for vector, direction in zip(retrieved_embs, retrieved_dirs):
+                matches = cosine_at_least(vector, reference_embs, direction, reference_dirs, self.threshold)
+                relevant_count += int(matches.any())
 
         precision = relevant_count / len(retrieved)
-        return self._result(score=precision)
+        return self._result(score=precision, scope={
+            "documents_total": len(retrieved), "documents_evaluated": len(retrieved),
+            "matched_documents": relevant_count, "unique_retrieved_texts": len(set(retrieved)),
+        })
 
 
 class RankingConsistencyKendallTau(BaseBuiltinMetric):
@@ -483,6 +491,8 @@ class RankingConsistencyKendallTau(BaseBuiltinMetric):
     두 리스트의 모든 순서쌍을 비교하여 순서가 일치하는 쌍과 불일치하는 쌍의 비율을 계산합니다.
     결과는 -1에서 1 사이의 값을 가지며, 1에 가까울수록 두 랭킹이 일치함을 의미합니다.
     """
+
+    metric_version = "2"
 
     def evaluate(self, ranking1: List[int], ranking2: List[int]) -> Performance:
         """
@@ -501,16 +511,24 @@ class RankingConsistencyKendallTau(BaseBuiltinMetric):
             and all(isinstance(rank, (int, np.integer)) and not isinstance(rank, bool) for rank in ranking)
             for ranking in (ranking1, ranking2)
         ) or len(ranking1) != len(ranking2):
-            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, failure={
+            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, metric_version=self.metric_version, failure={
                 "type": "invalid_metric_input", "message": "Rankings must be equal-length sequences of integers."})
         if len(ranking1) < 2:
-            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, failure={
+            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, metric_version=self.metric_version, failure={
                 "type": "insufficient_input", "message": "At least two paired ranks are required."})
-        tau, _ = kendalltau(ranking1, ranking2)
+        # Dense codes retain equality and order before NumPy inference can round
+        # large mixed signed/unsigned integers or produce unsupported object arrays.
+        def dense_ranks(ranking):
+            integers = list(map(int, ranking))
+            levels = {rank: i for i, rank in enumerate(sorted(set(integers)))}
+            return [levels[rank] for rank in integers]
+
+        tau, _ = kendalltau(dense_ranks(ranking1), dense_ranks(ranking2), variant="b")
         if not np.isfinite(tau):
-            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, failure={
+            return Performance(unit='-1 to 1', metric="Kendall's Tau", _eval=False, metric_version=self.metric_version, failure={
                 "type": "degenerate_samples", "message": "Both rankings require variation."})
-        return Performance(score=tau, unit='-1 to 1', metric="Kendall's Tau")
+        return Performance(score=tau, unit='-1 to 1', metric="Kendall's Tau", metric_version=self.metric_version,
+                           direction="higher", scope={"paired_items": len(ranking1), "variant": "tau-b"})
 
 
 class DiversityMetric(BaseBuiltinMetric):
@@ -519,6 +537,8 @@ class DiversityMetric(BaseBuiltinMetric):
     모든 문서 임베딩 쌍의 평균 코사인 유사도를 계산한 뒤, `1 - 평균 유사도`로 다양성 점수를 산출합니다.
     값이 1에 가까울수록 문서들이 서로 의미적으로 다르다는 것(다양성이 높음)을 의미합니다.
     """
+
+    metric_version = "2"
 
     def evaluate(self, query: str = None, ret_docs: List[str] = None) -> Performance:
         """
@@ -531,16 +551,16 @@ class DiversityMetric(BaseBuiltinMetric):
         """
         if not valid_texts(ret_docs, minimum=2):
             return Performance(unit='0 to 2', metric='Diversity', _eval=False,
+                               metric_version=self.metric_version,
                                failure=text_input_failure(groups=(ret_docs,)))
 
         (doc_embeddings,) = embedding_groups(self.embedding_adapter, ret_docs, cosine=True)
 
         if len(doc_embeddings) < 2:
-            return embedding_failure('Diversity', '0 to 2')
+            return embedding_failure('Diversity', '0 to 2', metric_version=self.metric_version)
 
-        mean_similarity = pairwise_cosine_mean(doc_embeddings)
-        diversity_score = 1 - mean_similarity
-        return Performance(score=diversity_score, unit='0 to 2', metric='Diversity')
+        return Performance(score=mean_cosine_distance(doc_embeddings), unit='0 to 2', metric='Diversity',
+                           metric_version=self.metric_version)
 
 
 class GeneralizedEmbeddingCoverageError(BaseBuiltinMetric):
@@ -621,6 +641,8 @@ class PairwiseCosineSimilarityVariance(BaseBuiltinMetric):
     :vartype embedding_adapter: BaseEmbeddingAdapter
     """
 
+    metric_version = "2"
+
     def evaluate(self, query: str = None, ret_docs: list[str] = None) -> Performance:
         """
         Compute the semantic diversity among retrieval chunks by computing the variance of pairwise cosine similarities between their embeddings.
@@ -632,16 +654,23 @@ class PairwiseCosineSimilarityVariance(BaseBuiltinMetric):
         """
         if not (valid_texts(ret_docs, minimum=2)):
             return Performance(unit='variance', metric='PCSV', _eval=False,
+                               metric_version=self.metric_version,
                                failure=text_input_failure(groups=(ret_docs,)))
         (embeddings,) = embedding_groups(self.embedding_adapter, ret_docs, cosine=True)
         if len(embeddings) < 2:
-            return embedding_failure('PCSV', 'variance')
-        # Vectorize each suffix without allocating a quadratic pair matrix.
-        mean = pairwise_cosine_mean(embeddings)
-        squared_deviation = sum(
-            np.sum((np.clip(embeddings[i + 1:] @ row, -1.0, 1.0) - mean) ** 2)
-            for i, row in enumerate(embeddings[:-1])
-        )
+            return embedding_failure('PCSV', 'variance', metric_version=self.metric_version)
+        # Var(cosine) = Var(1 - cosine). Half squared chord lengths preserve
+        # small differences that would round to zero in 1 - (u @ v).
         count = len(embeddings)
-        variance = 2 * squared_deviation / (count * (count - 1))
-        return Performance(score=variance, unit="variance", metric="PCSV")
+        variance = 0.0
+        if count > 2:
+            mean = mean_cosine_distance(embeddings)
+            offsets = embeddings - embeddings[0]
+            squared_norms = np.einsum("ij,ij->i", offsets, offsets)
+            squared_deviation = 0.0
+            for i, offset in enumerate(offsets[:-1]):
+                # Expand ||x-y||² using centered vectors and one dot per pair.
+                distances = 0.5 * (squared_norms[i] + squared_norms[i + 1:]) - offsets[i + 1:] @ offset
+                squared_deviation += np.sum((distances - mean) ** 2)
+            variance = 2 * squared_deviation / (count * (count - 1))
+        return Performance(score=variance, unit="variance", metric="PCSV", metric_version=self.metric_version)

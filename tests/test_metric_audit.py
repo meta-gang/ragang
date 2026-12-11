@@ -90,7 +90,7 @@ class MetricAuditTests(unittest.TestCase):
             (generation_judge.A2RHybridFaithfulnessMetric, [{"text": '["a claim"]'}, verdict], (docs, gen), 0),
             (e2e_judge.E2ESYNRelevancyMetric, [{"text": "N"}], ("east", gen), 0),
             (e2e_judge.E2EScoringRelevancyMetric, [{"text": "1"}], ("east", gen), 0.5),
-            (e2e_judge.E2EQGenRelevancyMetric, [{"text": "east\nwest"}], ("east", gen), 0),
+            (e2e_judge.E2EQGenRelevancyMetric, [{"text": '["east","north","west"]'}], ("east", gen), 0),
         ]
         self.check_scores([
             (cls([], llm_adapter=SequenceLLMAdapter(responses), embedding_adapter=self.embedding), inputs, expected)

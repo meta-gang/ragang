@@ -64,6 +64,7 @@ def verify_refund(browser, cli, graph_python, root, port):
             expect(baseline).to_contain_text("baseline")
             wrong = page.locator("summary").filter(has_text="환불 가능 기간").first
             expect(wrong).to_contain_text("기준 미충족 1건")
+            expect(wrong).to_contain_text("업무 기준상 실패")
             wrong.click()
             expect(page.get_by_text("구매 후 90일 이내에 환불할 수 있습니다.", exact=True).first).to_be_visible()
             evidence = page.locator("summary").filter(has_text="refund-kr").first
@@ -76,7 +77,8 @@ def verify_refund(browser, cli, graph_python, root, port):
                      documents=[{"text":"과거 정책", "source_id":"refund-kr", "version":"v2"}]),
                 dict(seed, request_id="exception", sample_id="conditional", query="예외 조건이 붙은 요청",
                      answer="개봉 여부를 확인한 뒤 안내하겠습니다."),
-                dict(seed, request_id="judge-failed", sample_id="judge", query="검수기가 실패한 요청", checks={"resolution_allowed":{"status":"error"}}),
+                dict(seed, request_id="judge-failed", sample_id="judge", query="검수기가 실패한 요청",
+                     answer="구매 후 30일 이내에 환불할 수 있습니다.", checks={"resolution_allowed":{"status":"error"}}),
                 dict(seed, request_id="duplicate", query=seed["query"]),
             ]
             with inbox.open("a", encoding="utf-8") as output:
@@ -87,12 +89,15 @@ def verify_refund(browser, cli, graph_python, root, port):
             search.fill("archived")
             archived = page.locator("summary").filter(has_text="만료된 근거를 쓴 요청").first
             expect(archived).to_contain_text("기준 미충족 1건")
+            expect(archived).to_contain_text("업무 기준상 실패")
             archived.click()
             expect(page.locator("summary").filter(has_text="버전 v2").first).to_be_visible()
             search.fill("exception")
             expect(page.locator("summary").filter(has_text="예외 조건이 붙은 요청").first).to_contain_text("미평가 1건")
+            expect(page.locator("summary").filter(has_text="예외 조건이 붙은 요청").first).to_contain_text("성공 여부 미확인")
             search.fill("judge-failed")
             expect(page.locator("summary").filter(has_text="검수기가 실패한 요청").first).to_contain_text("측정 실패 1건")
+            expect(page.locator("summary").filter(has_text="검수기가 실패한 요청").first).to_contain_text("성공 여부 판정 오류")
             page.get_by_role("combobox", name="언어").select_option("en")
             expect(page.get_by_role("searchbox", name="Find by question or request ID")).to_be_visible()
             page.reload()

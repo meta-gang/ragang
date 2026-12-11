@@ -1,5 +1,7 @@
 """Input and adapter output checks shared by built-in metrics."""
 
+import json
+import re
 import numpy as np
 from ragang.core.bases.datas.performance import Performance
 
@@ -20,8 +22,8 @@ def text_input_failure(*, texts=(), groups=()):
     return {"type": "invalid_metric_input", "message": "Metric requires non-empty text inputs of the declared types."}
 
 
-def embedding_failure(metric, unit):
-    return Performance(metric=metric, unit=unit, _eval=False, failure={
+def embedding_failure(metric, unit, *, metric_version=None):
+    return Performance(metric=metric, unit=unit, metric_version=metric_version, _eval=False, failure={
         "type": "invalid_embedding_result", "message": "The embedding adapter returned unusable vectors."})
 
 
@@ -48,14 +50,22 @@ def embedding_groups(adapter, *texts, cosine=False):
     if not np.isfinite(rows).all():
         return empty
     if cosine:
-        # Rescale first so large and subnormal finite values normalize safely.
-        scales = np.max(np.abs(rows), axis=1, keepdims=True)
-        if np.any(scales == 0):
+        rows = unit_embedding_rows(rows)
+        if not rows.size:
             return empty
-        rows = rows / scales
-        rows /= np.linalg.norm(rows, axis=1, keepdims=True)
     boundaries = np.cumsum([len(group) for group in texts[:-1]])
     return tuple(np.split(rows, boundaries)) if len(texts) > 1 else (rows,)
+
+
+def unit_embedding_rows(rows):
+    """Normalize finite rows after rescaling to protect large and subnormal vectors."""
+    if not rows.size:
+        return np.empty((0, 0))
+    scales = np.max(np.abs(rows), axis=1, keepdims=True)
+    if np.any(scales == 0):
+        return np.empty((0, 0))
+    scaled = rows / scales
+    return scaled / np.linalg.norm(scaled, axis=1, keepdims=True)
 
 
 def pairwise_cosine_mean(unit_vectors):
@@ -79,44 +89,42 @@ def judge_text(adapter, prompt, query):
     return None
 
 
-def judge_json_object(text, required_bool: str):
-    """Parse one complete JSON object (optionally fenced) with a boolean field.
-
-    Returns ``(verdict, reason)`` or ``None`` when the response is malformed.
-    Partial extraction from surrounding prose is intentionally not attempted.
-    """
-    import json
-    import re
-
+def parse_judge_json(text):
+    """Read one optionally fenced JSON value that can be stored in a UTF-8 history."""
     if not valid_text(text):
-        return None
+        raise ValueError("Empty judge response")
     payload = text.strip()
     if payload.startswith("```"):
         match = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", payload)
         if not match:
-            return None
+            raise ValueError("Incomplete judge response fence")
         payload = match.group(1)
+
     def unique_keys(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
             raise ValueError("Duplicate judge response field")
         return result
 
-    def invalid_constant(value):
-        raise ValueError("Non-finite JSON constant")
-
     try:
-        value = json.loads(payload, object_pairs_hook=unique_keys, parse_constant=invalid_constant)
-    except (ValueError, TypeError, RecursionError):
+        value = json.loads(payload, object_pairs_hook=unique_keys)
+        # Python accepts escaped lone surrogates, non-standard NaN and overflowing
+        # exponents on input. None of these can round-trip through a stored history.
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except RecursionError as exc:
+        raise ValueError("Excessively nested judge response") from exc
+    return value
+
+
+def judge_json_object(text, required_bool: str):
+    """Return a boolean verdict and optional reason, or None for malformed responses."""
+    try:
+        value = parse_judge_json(text)
+    except ValueError:
         return None
     if not isinstance(value, dict) or type(value.get(required_bool)) is not bool:
         return None
     reason = value.get("reason")
     if reason is not None and not valid_text(reason):
         return None
-    if reason:
-        try:
-            reason.encode("utf-8")
-        except UnicodeEncodeError:
-            return None
     return value[required_bool], (reason.strip()[:500] if reason else None)

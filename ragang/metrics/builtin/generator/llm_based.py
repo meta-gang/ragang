@@ -3,7 +3,7 @@ from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 from ragang.metrics.builtin._validation import (
-    judge_failure, judge_text, text_input_failure, valid_text,
+    judge_failure, judge_text, parse_judge_json, text_input_failure, valid_text,
 )
 import re
 import json
@@ -492,26 +492,9 @@ def _positive_limit(value, name: str) -> None:
 
 
 def _judge_array(text: str) -> list:
-    # Accept a complete JSON value or one complete fenced JSON value. Searching
-    # for bracket substrings can accept a partial/malformed or unrelated response.
-    if not isinstance(text, str) or not text.strip():
-        raise JudgeOutputError("Judge response is empty")
-    payload = text.strip()
-    if payload.startswith("```"):
-        match = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", payload)
-        if not match:
-            raise JudgeOutputError("Judge response contains an incomplete JSON fence")
-        payload = match.group(1)
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise JudgeOutputError("Judge object contains duplicate field names")
-            result[key] = value
-        return result
     try:
-        value = json.loads(payload, object_pairs_hook=unique_object)
-    except (ValueError, TypeError) as exc:
+        value = parse_judge_json(text)
+    except ValueError as exc:
         raise JudgeOutputError("Judge response is not a complete JSON array") from exc
     if not isinstance(value, list) or not value:
         raise JudgeOutputError("Judge response must be a non-empty JSON array")

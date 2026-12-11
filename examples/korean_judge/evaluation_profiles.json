@@ -1,0 +1,10 @@
+{
+  "profiles": [{
+    "id": "api_support", "version": "1",
+    "name": {"ko": "API 문서 안내", "en": "API documentation support"},
+    "criteria": [{
+      "id": "duration", "stage": "generator", "critical": true,
+      "label": {"ko": "해당 설정의 시간을 정확히 안내했나요?", "en": "Gave the correct duration for this setting"}
+    }]
+  }]
+}

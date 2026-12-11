@@ -3,17 +3,15 @@ from ragang.metrics.builtin._validation import (
     embedding_failure, embedding_groups, text_input_failure, valid_text, valid_texts,
 )
 import numpy as np
-from scipy.special import expit
+from scipy.spatial import cKDTree
+from scipy.special import digamma, expit
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.utils.tools import CosineSimilarity
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 
-_EULER_MASCHERONI = 0.5772156649015329
-
-
-def _ksg_mutual_information(xs: np.ndarray, ys: np.ndarray, k: int) -> float:
+def _ksg_mutual_information(xs: np.ndarray, ys: np.ndarray, k: int) -> float | None:
     """KSG (Kraskov-Stoegbauer-Grassberger) estimator of I(X;Y) for paired 1-D samples.
 
         I(X;Y) = psi(k) + psi(N) - <psi(n_x + 1) + psi(n_y + 1)>
@@ -22,21 +20,19 @@ def _ksg_mutual_information(xs: np.ndarray, ys: np.ndarray, k: int) -> float:
     space under the max-norm; n_x and n_y count the neighbours strictly inside eps_i
     along each marginal. Both lists must be the same length and paired by index.
     """
-    n = len(xs)
-    psi = np.r_[-np.inf, -_EULER_MASCHERONI + np.r_[0, np.cumsum(1 / np.arange(1, n))]]
-    total = 0.0
-    for i in range(n):
-        dx = np.abs(xs[i] - xs)
-        dy = np.abs(ys[i] - ys)
-        eps = np.partition(np.maximum(dx, dy), k)[k]
-        if eps == 0:
-            n_x = np.count_nonzero(dx == 0) - 1
-            n_y = np.count_nonzero(dy == 0) - 1
-        else:
-            n_x = np.count_nonzero(dx < eps) - 1
-            n_y = np.count_nonzero(dy < eps) - 1
-        total += psi[n_x + 1] + psi[n_y + 1]
-    return psi[k] + psi[n] - total / n
+    joint = np.column_stack((xs, ys))
+    # The query includes its own point. Request only the rank we need.
+    distances, _ = cKDTree(joint).query(joint, k=[k + 1], p=np.inf)
+    radii = distances[:, 0]
+    if np.any(radii == 0):
+        # KSG assumes continuous samples. A zero-volume neighborhood has no density estimate.
+        return None
+    strict_radii = np.nextafter(radii, 0)
+    # The marginal counts include the point itself, giving n_x + 1 and n_y + 1.
+    x, y = xs[:, None], ys[:, None]
+    x_counts = cKDTree(x).query_ball_point(x, strict_radii, p=np.inf, return_length=True)
+    y_counts = cKDTree(y).query_ball_point(y, strict_radii, p=np.inf, return_length=True)
+    return float(digamma(k) + digamma(len(xs)) - np.mean(digamma(x_counts) + digamma(y_counts)))
 
 
 class BaseBuiltinMetric(BaseMetric):
@@ -145,6 +141,11 @@ class MutualInformation_KSG(BaseBuiltinMetric):
     :vartype k: int
     """
 
+    metric_version = "2"
+    result_metric_version = metric_version
+    result_unit = "nats"
+    result_name = "MI_GC_KSG"
+
     def __init__(self, param_src: list[str], embedding_adapter: BaseEmbeddingAdapter = None, llm_adapter: BaseLLMAdapter = None, k=3):
         super().__init__(param_src, llm_adapter, embedding_adapter)
         if isinstance(k, bool) or not isinstance(k, int) or k < 1:
@@ -167,18 +168,19 @@ class MutualInformation_KSG(BaseBuiltinMetric):
         :rtype: Performance
         """
         if not (valid_texts(ret_docs, minimum=2) and valid_text(generation) and valid_text(query)):
-            return Performance(unit='nats', metric='MI_GC_KSG', _eval=False,
+            return Performance(unit='nats', metric='MI_GC_KSG', _eval=False, metric_version=self.metric_version,
                                failure=text_input_failure(texts=(generation, query), groups=(ret_docs,)))
         chunk_vecs, gen_vecs, query_vecs = embedding_groups(
             self.embedding_adapter, ret_docs, [generation], [query], cosine=True
         )
         if chunk_vecs.size == 0 or gen_vecs.size == 0 or query_vecs.size == 0:  # embedding api failed
-            return embedding_failure('MI_GC_KSG', 'nats')
+            return embedding_failure('MI_GC_KSG', 'nats', metric_version=self.metric_version)
 
         n = len(chunk_vecs)
         # each point has n-1 neighbours, so k cannot exceed that. shrink k to whatever the
         # retrieved set allows rather than refusing to evaluate
         k_eff = min(self.k, n - 1)
+        scope = {"sample_count": n, "k_requested": self.k, "k_effective": k_eff}
 
         gen_vec, query_vec = gen_vecs[0], query_vecs[0]
         # one paired sample per chunk: (how much the answer reflects it, how relevant it is)
@@ -186,11 +188,16 @@ class MutualInformation_KSG(BaseBuiltinMetric):
         ys = np.clip(chunk_vecs @ query_vec, -1.0, 1.0)
 
         if np.ptp(xs) == 0 or np.ptp(ys) == 0:
-            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False,
+            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False, scope=scope, metric_version=self.metric_version,
                                failure={"type": "degenerate_samples", "message": "Both cosine marginals require variation."})
         mi = _ksg_mutual_information(xs, ys, k_eff)
+        if mi is None:
+            return Performance(unit="nats", metric="MI_GC_KSG", _eval=False, scope=scope, metric_version=self.metric_version,
+                               failure={"type": "degenerate_samples",
+                                        "message": "Repeated cosine pairs leave a zero-distance neighborhood."})
         # mutual information is non-negative; the estimator can dip below zero on small samples
-        return Performance(score=max(float(mi), 0.0), unit="nats", metric="MI_GC_KSG")
+        return Performance(score=max(float(mi), 0.0), unit="nats", metric="MI_GC_KSG", scope=scope,
+                           metric_version=self.metric_version)
 
 
 class RetrievalDeviationfromAnswer(BaseBuiltinMetric):

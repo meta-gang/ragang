@@ -20,6 +20,8 @@ Welcome to the comprehensive documentation repository for **RAGANG** (*Ground-Tr
 ---
 
 ## 🔬 Research & Benchmarking
+- [업무 성공·실패와 평가기 점검](research/metric-library-audit.md) — 수치 경계, 생성·근거 평가, 단위가 다른 정책값을 검증한 결과와 라이브러리 선택.
+- [한국 기업 문서와 판정 사례](research/company-korean-sources.md) · [한국어 판정기 검증](validation/KOREAN_JUDGE_CALIBRATION.md) — 고정한 원문·질문·대조 답변과 로컬 모델 평가 절차.
 - [한국어 검색 점수와 대시보드 판정 근거](research/korean-retrieval-and-judgments.md) — KorQuAD 963개 질문에서의 Kiwi 비교, 두 RAG 경로에서 확인한 회귀, 최신 연구의 제품 반영 결과.
 - [Benchmark Protocol](research/benchmark_protocol.md) — Standards for ground-truth-free benchmarking, configuration fingerprints, and reporting rules.
 - [Experiment Design Guide](research/experiment_design.md) — Controlled experiment methodologies for linear, branching, retry, and cyclic pipelines.
