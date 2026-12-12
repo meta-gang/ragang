@@ -34,7 +34,7 @@ def create_engine(root_path: str, flow_id: str) -> FlowEngine:
     target_containers = []
 
     if flow_id is None:
-        return FlowEngine(containers)
+        return FlowEngine(containers, project_root=root_path)
 
     for container in containers:
         if container.flow_id == flow_id:
@@ -44,4 +44,4 @@ def create_engine(root_path: str, flow_id: str) -> FlowEngine:
         raise InvalidFlowIdException(f"Flow id '{flow_id}' is invalid.\n Please choose from flow ids defined in the entrypoint 'manager.py'")
 
 
-    return FlowEngine(target_containers)
+    return FlowEngine(target_containers, project_root=root_path)

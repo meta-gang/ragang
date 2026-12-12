@@ -180,18 +180,25 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
                                 for policy, labels in policies.items()}}
 
 
+def validate_loopback_endpoint(endpoint):
+    parsed = urlsplit(endpoint)
+    try:
+        loopback = ipaddress.ip_address(parsed.hostname or "").is_loopback
+    except ValueError:
+        loopback = parsed.hostname == "localhost"
+    if (parsed.scheme not in {"http", "https"} or not loopback or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment):
+        raise ValueError("Use a loopback OpenAI-compatible base URL such as http://127.0.0.1:8080/v1")
+    if parsed.port == 0:
+        raise ValueError("Invalid judge port")
+
+
 class LoopbackJudge:
     """A local OpenAI-compatible server with greedy decoding and no redirects or proxies."""
 
-    def __init__(self, endpoint, model):
-        parsed = urlsplit(endpoint)
-        try:
-            loopback = ipaddress.ip_address(parsed.hostname or "").is_loopback
-        except ValueError:
-            loopback = parsed.hostname == "localhost"
-        if (parsed.scheme not in {"http", "https"} or not loopback or parsed.username is not None
-                or parsed.password is not None or parsed.query or parsed.fragment):
-            raise ValueError("Use a loopback OpenAI-compatible base URL such as http://127.0.0.1:8080/v1")
+    def __init__(self, endpoint, model, *, max_tokens=384):
+        validate_loopback_endpoint(endpoint)
+        self.max_tokens = max_tokens
         self.url = endpoint.rstrip("/") + "/chat/completions"
         self.model = model
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=120)
@@ -205,7 +212,7 @@ class LoopbackJudge:
 
     def _request(self, prompt, query, **options):
         response = self.client.post(self.url, json={
-            "model": self.model, "temperature": 0, "seed": 0, "max_tokens": 384,
+            "model": self.model, "temperature": 0, "seed": 0, "max_tokens": self.max_tokens,
             "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": query}], **options,
         })
         response.raise_for_status()

@@ -30,6 +30,8 @@ SDK를 쓰지 않는 서비스는 기존 로거로 같은 형식의 UTF-8 JSON �
 {"request_id":"cs-187","release":"support-v12","query":"환불 가능 기간","answer":"구매 후 30일 이내에 환불할 수 있습니다.","documents":[{"text":"환불 가능 기간 30일","source_id":"refund-kr","version":"v3"}]}
 ```
 
+정답 자료가 있으면 요청에 `reference`(기준 답변)와 `reference_ids`(정답 문서 ID 배열)를 추가할 수 있습니다. `documents: []`는 검색 결과가 실제로 비어 있었다는 기록입니다. 검색 기록 자체가 없는 경우에는 이 필드를 생략하세요. 여러 턴의 대화에서 단일 질문용 지표를 쓰려면 `standalone_query`에 앞선 대화를 반영한 질문을 담으세요. [Ragas·RAGChecker 지표 선택](research-metrics.md#대시보드에서-ragas와-ragchecker-사용하기)
+
 ## 평가 실행과 대시보드
 
 평가 프로젝트 디렉터리에서 평가기를 상시 실행합니다. 다른 터미널에서 같은 디렉터리와 흐름 이름으로 대시보드를 엽니다. 같은 호스트에서 여러 흐름을 동시에 보려면 `ragang show -F support --history-only --port 8700`처럼 빈 포트를 지정하세요. 웹소켓은 바로 다음 포트를 사용합니다.

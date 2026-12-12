@@ -72,9 +72,27 @@ ragang show -F support --history-only
 
 질문·문맥 그룹을 서로 독립적으로 표집했고 각 그룹을 같은 방식으로 시험했다면 `--group-intervals`를 사용할 수 있습니다. 한 그룹의 응답을 여러 번 평가해도 그 그룹은 한 번만 셉니다. 결과의 `groups_with_any_event`는 모든 대상 응답을 측정한 그룹 중 해당 사건이 한 번이라도 있었던 그룹의 비율과 SciPy의 95% 정확 이항 구간을 보여줍니다. 일부 측정에 실패한 그룹의 개수도 함께 기록합니다. 같은 원문의 변형 몇 개를 골라 만든 예제는 그 문항의 관찰값으로 읽으세요. [군집을 고려한 RAG 판정 연구](https://arxiv.org/abs/2605.27789) · [SciPy binomtest](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html)
 
-## Ragas와 RAGChecker에서 같은 요청 확인하기
+## 대시보드에서 Ragas와 RAGChecker 사용하기
 
-`event`에는 위와 같은 관측 요청 딕셔너리를 넣습니다. Ragas에는 실제 정답·문서 ID가 있을 때만 넘깁니다. RAGChecker용 변환은 독립적인 기준 답변, 실제 답변, 기록된 검색 결과가 필요합니다. 여러 번 주고받은 요청은 두 도구의 단일 질문 형식에 맞도록 `standalone_query`에 앞선 대화를 반영한 질문을 명시합니다. 변환 함수는 로컬에서 자료를 준비합니다. 외부 패키지 설치와 그 도구의 모델 실행은 별도입니다. [Ragas](https://github.com/explodinggradients/ragas) · [RAGChecker](https://github.com/amazon-science/RAGChecker)
+RAGANG 저장소에서 `python -m pip install -e ".[ragas,ragchecker]"`로 두 라이브러리를 평가 프로세스에 설치합니다. 필요한 도구 하나만 대괄호에 넣어도 됩니다. 실행 중에 패키지를 추가했다면 평가기와 대시보드를 다시 시작해 설치한 버전을 읽도록 하세요. 대시보드의 **평가 결과 → Ragas · RAGChecker 지표 선택**에서 지표별 입력을 확인하고 **새 요청에 적용**을 누릅니다. 같은 프로젝트와 흐름 ID를 쓰는 `ragang observe --follow`, `ragang run`, 대시보드 실행이 이 설정을 읽습니다. **선택한 실행 평가**는 저장한 답변을 그대로 사용해 평가 이력을 만듭니다. 측정 실패 후 같은 실행을 다시 평가하면 이전 기록과 재시도 결과를 모두 확인할 수 있습니다.
+
+| 도구 | 지표 | 입력 |
+| --- | --- | --- |
+| Ragas | ID Context Precision, ID Context Recall | 순서대로 기록한 검색 문서의 `source_id`, 실제 정답 문서의 `reference_ids` |
+| Ragas | Exact Match, String Presence | 실제 답변과 독립적인 `reference` |
+| Ragas | Faithfulness, Context Recall | 질문과 검색 문서, 각각 실제 답변 또는 기준 답변 |
+| RAGChecker | Faithfulness | 질문, 검색 문서, 답변 |
+| RAGChecker | Claim Precision, Claim Recall in Answer, Claim F1 | 질문, 답변, 기준 답변 |
+| RAGChecker | Claim Recall in Documents, Context Precision | 질문, 검색 문서, 기준 답변 |
+| RAGChecker | Context Utilization, Noise in Relevant/Irrelevant Documents, Hallucination, Self-knowledge | 질문, 검색 문서, 답변, 기준 답변 |
+
+ID와 문자열 지표는 모델 없이 계산합니다. 나머지 지표는 로컬 OpenAI 호환 서버의 모델 이름과 주소가 필요합니다. 서버는 `/v1/chat/completions`의 JSON Schema 응답을 지원해야 합니다. 점수는 질문별 0~1이며 환각 비율과 노이즈 민감도는 낮을수록 좋습니다. Self-knowledge는 검색 문서에 없는 올바른 주장의 비중으로 읽습니다. 원문의 여러 사실을 모델이 어떻게 나눴는지에 따라 점수가 달라질 수 있습니다. [Ragas 지표](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/) · [RAGChecker](https://github.com/amazon-science/RAGChecker)
+
+운영 요청에는 `reference`, `reference_ids`를 선택적으로 추가합니다. 앞선 대화가 있는 단일 질문용 모델 지표에는 대화의 지시 대상을 풀어 쓴 `standalone_query`도 전달합니다. 네이티브 흐름에서는 최종 모듈이 받은 입력이나 반환한 결과에 이 필드를 넣습니다. 검색 문서는 `documents` 또는 `ret_docs`이며, 문자열 배열을 쓰면 같은 패킷의 `sources`로 문서 ID를 연결할 수 있습니다. 이전 이력에 필요한 자료가 빠져 있으면 해당 지표는 미평가로 표시됩니다.
+
+### 다른 도구에 요청 내보내기
+
+Ragas 또는 RAGChecker 형식의 데이터가 필요할 때는 변환 함수를 사용할 수 있습니다. `event`에는 위의 관측 요청 딕셔너리를 넣습니다.
 
 ```python
 from ragang.external_evaluation import to_ragas_sample, to_ragchecker_result

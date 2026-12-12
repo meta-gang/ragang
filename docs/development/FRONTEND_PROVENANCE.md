@@ -1,4 +1,25 @@
-# 복합 질문과 이전 대화를 표시하는 대시보드 빌드
+# 대시보드 빌드 이력
+
+## 2026-12-12 평가 지표 선택과 결과
+
+UI 소스는 `meta-gang/RAG-APP-UI` 커밋 `93b6943ead377e16aeadbd34d78c043687003cfe`이다. Node 26.7.0과 npm 11.19.0을 사용해 작업 트리와 같은 커밋의 깨끗한 아카이브에서 각각 빌드했다. 두 빌드와 Python 패키지 자산의 파일 이름과 SHA-256이 일치한다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `229.6e5974c0e8e79946ac5b.js` | `fa4a3bce6a68c1e7540a0fd6189e1bd63badbad42e03c433bd509eaf969ff264` |
+| `229.6e5974c0e8e79946ac5b.js.LICENSE.txt` | `45f66c349eb99046f368fd455c7823e4e588f47ca18338c95bec8aba27704134` |
+| `229.6e5974c0e8e79946ac5b.js.map` | `63b2f017464726f6ec36725cab2baaab22b348592d4b31d178b0868a1adbdd52` |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `index.html` | `d7ec7130e35adbb2d44414e93d33e6ac08e10942dd87195378dfad4ce71498e3` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.6e33cdb022da13625c49.js` | `8430d4a623e08092a6dc5827d9160e025c075e58951251723b9bd097e6085091` |
+| `main.6e33cdb022da13625c49.js.map` | `2d5b9b3e693a3142d13eb1910828a137f5981d5a8f5f365fca67fce77c9f1acd` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `288197c057192fb2118643577d3d8ca4cbe0e887300bfa3ad329ce039a99815a` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
+## 복합 질문과 이전 대화를 표시하는 대시보드 빌드
 
 2026-12-11에 UI 커밋 `9b3a4b07d4b022348eac376983aa5e5fe22e3eb5`를 Node 26.7.0, npm 11.19.0으로 빌드했다. UI 테스트 117개와 타입 검사를 통과했다. 커밋에서 새로 풀어 `npm ci`한 빌드와 별도로 실행한 빌드를 비교했고 두 빌드 및 Python 패키지 소스의 파일 12개가 모두 일치했다. [UI 변경](https://github.com/meta-gang/RAG-APP-UI/pull/3)
 

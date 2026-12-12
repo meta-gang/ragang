@@ -1,4 +1,5 @@
 include setup.py build_support.py
+include docs/images/evaluator-selection.png docs/images/evaluator-results.png docs/validation/images/redesign-2026/graph-overview.png
 include docs/evaluation/external-requests.md docs/validation/OBSERVED_RAG_RELEASE.md
 include docs/evaluation/research-metrics.md docs/validation/RESEARCH_METRICS_KO.md
 include docs/validation/KOREAN_JUDGE_CALIBRATION.md docs/research/company-korean-sources.md
@@ -18,8 +19,8 @@ include ragang/web/229.6e5974c0e8e79946ac5b.js.map
 include ragang/web/2bc582461caf4e05b51d42787b901205.woff2
 include ragang/web/index.html
 include ragang/web/licenses/Pretendard-LICENSE.txt
-include ragang/web/main.217534d660a044719f6c.js
-include ragang/web/main.217534d660a044719f6c.js.map
+include ragang/web/main.6e33cdb022da13625c49.js
+include ragang/web/main.6e33cdb022da13625c49.js.map
 include ragang/web/main.css
 include ragang/web/main.css.map
 include ragang/web/service-worker.js

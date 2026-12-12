@@ -33,6 +33,8 @@ keywords = ["rag", "evaluation", "diagnosis", "llm", "graphrag"]
 ko = ["kiwipiepy>=0.21"]
 units = ["pint>=0.24,<1"]
 ir = ["ir-measures>=0.4.3,<0.5"]
+ragas = ["ragas>=0.4.4,<0.5"]
+ragchecker = ["ragchecker==0.1.9", "refchecker==0.2.17"]
 
 [project.urls]
 Repository = "https://github.com/meta-gang/ragang"
