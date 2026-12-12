@@ -1,0 +1,64 @@
+"""The supported upstream metrics and the input each calculation actually uses."""
+
+from dataclasses import dataclass
+from functools import lru_cache
+from importlib.metadata import PackageNotFoundError, version
+
+
+@dataclass(frozen=True)
+class MetricSpec:
+    key: str
+    name: str
+    inputs: tuple[str, ...]
+    judge: bool = True
+    direction: str | None = "higher"
+
+    @property
+    def stage(self):
+        if self.key in {"ragas.context_recall", "ragas.id_precision", "ragas.id_recall",
+                        "ragchecker.claim_recall", "ragchecker.context_precision"}:
+            return "retriever"
+        if self.key in {"ragas.exact_match", "ragas.string_presence", "ragchecker.f1",
+                        "ragchecker.precision", "ragchecker.recall"}:
+            return "end_to_end"
+        return "generator"
+
+    @property
+    def library(self):
+        return self.key.split(".")[0]
+
+
+METRICS = {spec.key: spec for spec in (
+    MetricSpec("ragas.id_recall", "Ragas · ID Context Recall", ("document_ids", "reference_ids"), False),
+    MetricSpec("ragas.id_precision", "Ragas · ID Context Precision", ("document_ids", "reference_ids"), False),
+    MetricSpec("ragas.exact_match", "Ragas · Exact Match", ("answer", "reference"), False),
+    MetricSpec("ragas.string_presence", "Ragas · String Presence", ("answer", "reference"), False),
+    MetricSpec("ragas.faithfulness", "Ragas · Faithfulness", ("query", "documents", "answer")),
+    MetricSpec("ragas.context_recall", "Ragas · Context Recall", ("query", "documents", "reference")),
+    MetricSpec("ragchecker.faithfulness", "RAGChecker · Faithfulness", ("query", "documents", "answer")),
+    MetricSpec("ragchecker.precision", "RAGChecker · Claim Precision", ("query", "answer", "reference")),
+    MetricSpec("ragchecker.recall", "RAGChecker · Claim Recall in Answer", ("query", "answer", "reference")),
+    MetricSpec("ragchecker.f1", "RAGChecker · Claim F1", ("query", "answer", "reference")),
+    MetricSpec("ragchecker.claim_recall", "RAGChecker · Claim Recall in Documents", ("query", "documents", "reference")),
+    MetricSpec("ragchecker.context_precision", "RAGChecker · Context Precision", ("query", "documents", "reference")),
+    MetricSpec("ragchecker.context_utilization", "RAGChecker · Context Utilization", ("query", "documents", "answer", "reference")),
+    MetricSpec("ragchecker.hallucination", "RAGChecker · Hallucination", ("query", "documents", "answer", "reference"), direction="lower"),
+    MetricSpec("ragchecker.self_knowledge", "RAGChecker · Self-knowledge", ("query", "documents", "answer", "reference"), direction=None),
+    MetricSpec("ragchecker.noise_sensitivity_in_relevant", "RAGChecker · Noise in Relevant Documents",
+               ("query", "documents", "answer", "reference"), direction="lower"),
+    MetricSpec("ragchecker.noise_sensitivity_in_irrelevant", "RAGChecker · Noise in Irrelevant Documents",
+               ("query", "documents", "answer", "reference"), direction="lower"),
+)}
+
+
+@lru_cache(maxsize=12)
+def package_version(name):
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
+
+
+def catalog():
+    return [dict(key=m.key, name=m.name, inputs=m.inputs, judge=m.judge,
+                 library=m.library, installed=package_version(m.library) is not None) for m in METRICS.values()]

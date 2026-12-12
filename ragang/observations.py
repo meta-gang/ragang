@@ -15,6 +15,8 @@ from ragang.core.bases.datas.packet import Packet
 from ragang.core.bases.datas.state import State
 from ragang.core.utils.cli import file_lock, get_history, history_path, history_revision, update_history
 from ragang.core.utils.observation_store import open_observations
+from ragang.toolkits.selection import SelectionStore
+from ragang.toolkits.scoring import evaluate_selected
 from ragang.diagnostics import diagnose_state
 from ragang.evaluator import attach_evaluator_context, evaluator_provenance, unscored_metric
 
@@ -22,7 +24,8 @@ from ragang.evaluator import attach_evaluator_context, evaluator_provenance, uns
 _BINDING = "external-observation-v1"
 _INPUTS = {"observed.query", "observed.gen", "observed.ret_docs", "observed.documents",
            "observed.sample_id", "observed.conversation"}
-_FIELDS = {"request_id", "release", "query", "answer", "documents", "checks", "sample_id", "observed_at", "status", "conversation"}
+_FIELDS = {"request_id", "release", "query", "answer", "documents", "checks", "sample_id", "observed_at", "status", "conversation",
+           "reference", "reference_ids", "standalone_query"}
 
 
 class ObservationError(ValueError):
@@ -58,6 +61,14 @@ def _normalize(event):
     row["status"] = event.get("status") or ("completed" if row["answer"] else None)
     if event.get("sample_id") is not None:
         row["sample_id"] = _text(event["sample_id"], "sample_id")
+    for field in ("reference", "standalone_query"):
+        if event.get(field) is not None:
+            row[field] = _text(event[field], field)
+    if event.get("reference_ids") is not None:
+        ids = event["reference_ids"]
+        if not isinstance(ids, list):
+            raise ObservationError("reference_ids must be a list of document IDs")
+        row["reference_ids"] = list(dict.fromkeys(_text(identifier, "reference ID") for identifier in ids))
     if "conversation" in event:
         try:
             validate_conversation(event["conversation"])
@@ -136,7 +147,7 @@ def _digest(value) -> str:
 
 
 class ObservationEvaluator:
-    def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path, storage: str = "auto"):
+    def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path, storage: str = "auto", selection=None, source_key=None):
         self.flow_id = flow_id
         self.project_root = Path(project_root)
         self._history_path = history_path(flow_id, self.project_root)
@@ -148,8 +159,13 @@ class ObservationEvaluator:
         self._revision = None
         self._recorded = {}
         self._legacy_keys = {}
+        self.selection_store = SelectionStore(self.project_root, flow_id)
+        self.fixed_selection = selection
+        self.source_key = source_key
         self.metrics = list(metrics)
-        if not self.metrics or any(not isinstance(metric, BaseMetric) or not metric.param_refs for metric in self.metrics):
+        if not self.metrics and not (selection or self.selection_store.read()).metrics:
+            raise ValueError("Supply observation metrics or select dashboard metrics for this flow")
+        if any(not isinstance(metric, BaseMetric) or not metric.param_refs for metric in self.metrics):
             raise ValueError("Supply metrics with explicit observed.* or checks.* inputs")
         for metric in self.metrics:
             for ref in metric.param_refs:
@@ -160,7 +176,9 @@ class ObservationEvaluator:
     def record(self, event: dict) -> bool:
         """Return True when saved, False for a replay. A conflicting ID preserves the first result."""
         row = _normalize(event)
-        run_id = "observed-" + _digest([self.flow_id, row["release"], self.config_id])[:32]
+        selection = self.fixed_selection or self.selection_store.read()
+        config_id = self.configuration_id(selection)
+        run_id = self.run_id(row["release"], config_id)
         request_id = row["request_id"]
         digest = _digest({k: v for k, v in row.items() if k != "observed_at"})
         # Coordinate independent consumers and restarts before invoking a potentially paid judge.
@@ -193,7 +211,7 @@ class ObservationEvaluator:
                     found = db.execute("SELECT digest FROM observations WHERE run_id=? AND request_id=?", key).fetchone()
                     if found:
                         return self._replay(found[0], digest)
-                    ts, state = self._recorded_state(row, run_id, digest)
+                    ts, state = self._recorded_state(row, run_id, digest, selection, config_id)
                     stored = db.execute("SELECT history_key FROM observations WHERE run_id=? LIMIT 1", (run_id,)).fetchone()
                     stamp = datetime.fromtimestamp(ts).strftime("%y%m%d%H%M%S%f")
                     history_key = stored[0] if stored else self._legacy_keys.get(run_id, f"{stamp}-{run_id}")
@@ -201,9 +219,15 @@ class ObservationEvaluator:
                     db.execute("INSERT INTO observations (run_id, request_id, digest, history_key, payload) VALUES (?,?,?,?,?)",
                                (run_id, request_id, digest, history_key, payload))
             else:
-                ts, state = self._recorded_state(row, run_id, digest)
+                ts, state = self._recorded_state(row, run_id, digest, selection, config_id)
                 update_history(self.flow_id, ts, [state], project_root=self.project_root)
             return True
+
+    def configuration_id(self, selection):
+        return _digest([self.config_id, selection.fingerprint, self.source_key]) if selection.metrics else self.config_id
+
+    def run_id(self, release, config_id):
+        return "observed-" + _digest([self.flow_id, release, config_id])[:32]
 
     @staticmethod
     def _replay(prior, digest):
@@ -211,25 +235,28 @@ class ObservationEvaluator:
             raise ObservationError("Conflicting request ID within this release and evaluator configuration")
         return False
 
-    def _recorded_state(self, row, run_id, digest):
-        state = self._evaluate(row)
+    def _recorded_state(self, row, run_id, digest, selection, config_id):
+        state = self._evaluate(row, selection)
         ts = datetime.fromisoformat(row["observed_at"]).timestamp() if "observed_at" in row else time.time()
         state.run_metadata = {"source": "external_observation", "release": row["release"], "run_id": run_id,
-                              "config_fingerprint": self.config_id, "observation_digest": digest,
+                              "config_fingerprint": config_id, "observation_digest": digest,
                               "started_at": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()}
+        if self.source_key:
+            state.run_metadata["evaluation_source"] = self.source_key
         if "conversation" in row:
             state.run_metadata["conversation_digest"] = _digest(row["conversation"])
         if "observed_at" in row:
             state.run_metadata["observed_at"] = row["observed_at"]
         return ts, state
 
-    def _evaluate(self, row):
+    def _evaluate(self, row, selection):
         state = State(row["request_id"], row["query"])
         if "sample_id" in row:
             state.sample_id = row["sample_id"]
         data = {"query": row["query"], "gen": row["answer"]}
-        if "conversation" in row:
-            data["conversation"] = row["conversation"]
+        for field in ("conversation", "reference", "reference_ids", "standalone_query"):
+            if field in row:
+                data[field] = row[field]
         if row["checks"]:
             data["checks"] = row["checks"]
         if "documents" in row:
@@ -256,6 +283,7 @@ class ObservationEvaluator:
                 except Exception as exc:
                     result = unscored_metric(metric, error=exc, parameter_binding_version=_BINDING)
             performances.append(result)
+        performances.extend(evaluate_selected(selection.rules, row))
         duration = time.monotonic() - start
         state.save_snapshots(Packet("observed", data, {}, performances, None, terminal=True,
                                     evaluator_time=duration))

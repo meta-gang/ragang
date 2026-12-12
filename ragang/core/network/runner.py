@@ -8,6 +8,9 @@ from pathlib import Path
 
 from ragang.core.utils.cli import get_history, history_path, history_revision, update_history, read_queries, run_started_at
 from ragang.evaluator import safe_failure
+from ragang.toolkits.catalog import catalog
+from ragang.toolkits.selection import Selection, SelectionStore
+from ragang.toolkits.replay import evaluate_run
 from ragang.core.network.request_context import (
     current_request, RequestContext, EXECUTION_TOPICS, supplied_request_id, validate_request_id,
 )
@@ -34,12 +37,19 @@ class Runner:
         self.max_request_records = 1024
         self._closing = False
 
+        self._selection_store = SelectionStore(history_root or Path.cwd(), flow_id)
+        evaluator_topics = {
+            "get-evaluator-selection": self._get_evaluator_selection,
+            "save-evaluator-selection": self._save_evaluator_selection,
+            "evaluate-saved-run": self._evaluate_saved_run,
+        }
         if engine is None:
-            self.topic_map = {"start!": self._start_react}
+            self.topic_map = {"start!": self._start_react, **evaluator_topics}
             return
         self._install_status_callback()
 
         self.topic_map = {
+            **evaluator_topics,
             "run-rag-file-query": self._on_run_rag_file_query,
             "run-rag-llm-query": self._on_run_rag_llm_query,
             "test-query": self._on_test_query,
@@ -49,6 +59,35 @@ class Runner:
             "get-module-pairs": self._on_get_module_pairs,
             "get-request-status": self._on_get_request_status
         }
+
+    async def _get_evaluator_selection(self, msg, ws):
+        selection = await asyncio.to_thread(self._selection_store.read)
+        await self._reply(ws, "evaluator-selection", {"selection": selection.serialize(), "catalog": catalog()})
+
+    async def _save_evaluator_selection(self, msg, ws):
+        try:
+            selection = Selection.parse(msg.get("selection"))
+            await asyncio.to_thread(self._selection_store.save, selection)
+        except (ValueError, OSError) as exc:
+            await self._reply(ws, "evaluator-save", {"ok": False, "error": safe_failure(exc)["message"]})
+            return
+        await self._reply(ws, "evaluator-save", {"ok": True, "selection": selection.serialize()})
+
+    async def _evaluate_saved_run(self, msg, ws):
+        try:
+            history_key = msg.get("history_key")
+            if not isinstance(history_key, str) or not history_key:
+                raise ValueError("Choose a saved run.")
+            selection = await asyncio.to_thread(self._selection_store.read)
+            if Selection.parse(msg.get("selection")) != selection:
+                raise ValueError("Settings changed. Reload the selection before evaluating.")
+            result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
+                                             self.flow_id, history_key, selection)
+        except Exception as exc:
+            await self._reply(ws, "evaluator-replay", {"ok": False, "error": safe_failure(exc)["message"]})
+            return
+        await self._start_react({}, ws)
+        await self._reply(ws, "evaluator-replay", {"ok": True, **result})
 
     def _install_status_callback(self):
         try:

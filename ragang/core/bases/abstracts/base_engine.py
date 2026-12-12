@@ -3,6 +3,8 @@ import copy
 import time
 import warnings
 from datetime import datetime, timezone
+from hashlib import sha256
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -16,6 +18,9 @@ from ragang.core.bases.datas.status import Status
 from ragang.core.network.socket_sender import SocketSender
 from ragang.core.utils.ansi_styler import ANSIStyler
 from ragang.diagnostics import diagnose_state
+from ragang.toolkits.sample import terminal_inputs
+from ragang.toolkits.selection import SelectionStore
+from ragang.toolkits.scoring import evaluate_selected
 from ragang.evaluator import attach_evaluator_context, build_run_metadata, safe_failure, unscored_metric
 from ragang.exceptions.frameworks.engine import FlowExecutionLimitException, FlowIdNotFoundException
 
@@ -25,7 +30,8 @@ from ragang.exceptions.user.container import DuplicateFlowIdException
 
 
 class FlowEngine:
-    def __init__(self, containers: list[BaseContainer]):
+    def __init__(self, containers: list[BaseContainer], *, project_root=None):
+        self.project_root = Path(project_root) if project_root is not None else Path.cwd()
         self.__validate_unique_flow_ids(containers)
         self.containers: dict[str, BaseContainer] = {c.flow_id: c for c in containers}
         self.run_metadata: dict[str, dict] = {
@@ -313,7 +319,7 @@ class FlowEngine:
             )
 
     @staticmethod
-    def __refresh_evaluation_summary(cont: BaseContainer, state: State) -> None:
+    def __refresh_evaluation_summary(cont: BaseContainer, state: State, selected_count=0) -> None:
         module_performances = [
             performance
             for packets in state.snapshots.values()
@@ -321,12 +327,13 @@ class FlowEngine:
             for performance in packet.performances
         ]
         performances = module_performances + (state.performances or [])
+        configured = len(cont.metrics or []) + selected_count
         state.evaluation_summary = {
             "attempted": len(performances),
             "evaluated": sum(performance.did_eval for performance in performances),
             "not_evaluated": sum(not performance.did_eval for performance in performances),
-            "configured_e2e_metrics": len(cont.metrics or []),
-            "not_reached_e2e_metrics": max(0, len(cont.metrics or []) - len(state.performances or [])),
+            "configured_e2e_metrics": configured,
+            "not_reached_e2e_metrics": max(0, configured - len(state.performances or [])),
             # A non-reached module may be an intentionally inactive branch. It is
             # reported separately and is not fabricated as a failed metric attempt.
             "not_reached_modules": [
@@ -341,7 +348,14 @@ class FlowEngine:
         status = Status(cont.storage.flow_graph)
         state = State(q_id, query)
         state.run_metadata = copy.deepcopy(self.run_metadata[cont.flow_id])
-        state.run_metadata.update(run_context or self.__new_run_context())
+        context = dict(run_context or self.__new_run_context())
+        selection = context.pop("_selection", None)
+        if selection is None:
+            selection = SelectionStore(self.project_root, cont.flow_id).read()
+        state.run_metadata.update(context)
+        if selection.metrics:
+            previous = state.run_metadata.get("config_fingerprint", "")
+            state.run_metadata["config_fingerprint"] = sha256((previous + selection.fingerprint).encode()).hexdigest()
         flow_started = time.perf_counter()
         termination_reason = "engine_error"
         success = False
@@ -414,10 +428,19 @@ class FlowEngine:
                 termination_reason = "missing_output"
                 raise FlowOutputException()
 
-            if cont.metrics:
+            fields = terminal_inputs(out.data, param)
+            from_output = terminal_inputs(out.data)
+            extra_fields = {key: val for key, val in fields.items() if key not in from_output}
+            if extra_fields:
+                state.evaluation_inputs = extra_fields
+            if cont.metrics or selection.metrics:
                 evaluation_started = time.perf_counter()
                 try:
-                    state.performances = await asyncio.to_thread(self.__eval_e2e, cont, state, out)
+                    if cont.metrics:
+                        state.performances = await asyncio.to_thread(self.__eval_e2e, cont, state, out)
+                    if selection.metrics:
+                        sample = dict(fields, query=query, answer=state.gen, request_id=q_id)
+                        state.performances.extend(await asyncio.to_thread(evaluate_selected, selection.rules, sample))
                 finally:
                     state.evaluator_latency_seconds += time.perf_counter() - evaluation_started
             termination_reason = "answer"
@@ -429,7 +452,7 @@ class FlowEngine:
         finally:
             state.total_wall_seconds = time.perf_counter() - flow_started
             state.finalize_execution(termination_reason, success=success)
-            self.__refresh_evaluation_summary(cont, state)
+            self.__refresh_evaluation_summary(cont, state, len(selection.metrics))
             state.diagnosis = diagnose_state(state)
             await cont.save_state(q_id, state)
 
@@ -488,7 +511,8 @@ class FlowEngine:
                 f_ids = self.__validate_flow_ids_existence(flow_ids)
 
             for f_id in f_ids:
-                tasks.append(self.__run_query(query, f_id, run_context))
+                context = dict(run_context, _selection=SelectionStore(self.project_root, f_id).read())
+                tasks.append(self.__run_query(query, f_id, context))
 
             if self.ws_sender:
                 await self.ws_sender.send_rag_preparation_sig(n_query=1)  # send rag preparation signal
@@ -531,7 +555,8 @@ class FlowEngine:
                 f_ids = self.__validate_flow_ids_existence(flow_ids)
 
             for f_id in f_ids:
-                tasks.append(self.__run_container(f_id, queries, run_context))
+                context = dict(run_context, _selection=SelectionStore(self.project_root, f_id).read())
+                tasks.append(self.__run_container(f_id, queries, context))
 
             if self.ws_sender:
                 await self.ws_sender.send_rag_preparation_sig(len(queries))  # send rag preparation signal

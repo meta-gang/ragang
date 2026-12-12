@@ -1,0 +1,152 @@
+"""Run only the selected upstream metrics and preserve each measurement's status."""
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from hashlib import sha256
+from math import isfinite
+from numbers import Real
+
+import httpx
+
+from ragang.calibration import LoopbackJudge
+from ragang.core.bases.abstracts.base_metric import BaseMetric
+from ragang.core.bases.datas.performance import Performance
+from ragang.evaluator import attach_evaluator_context, unscored_metric
+from ragang.toolkits.catalog import METRICS, package_version
+
+
+BINDING = "toolkit-sample-v1"
+
+
+class MeasurementError(ValueError):
+    def __init__(self, kind, message, reason_code=None):
+        super().__init__(message)
+        self.kind = kind
+        self.reason_code = reason_code
+
+
+def missing(message, reason_code=None):
+    return MeasurementError("insufficient_input", message, reason_code)
+
+
+def invalid_output():
+    return MeasurementError("invalid_judge_output", "The evaluator returned an incomplete or invalid judgment.")
+
+
+def text_present(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+class ToolkitMetric(BaseMetric):
+    result_unit = "ratio"
+    result_metric_version = metric_version = "1"
+
+    def __init__(self, key, selection):
+        self._selection = selection
+        self._spec = spec = METRICS[key]
+        self.key = key
+        self.result_name = spec.name
+        self.result_direction = spec.direction
+        self.tool_version = package_version(spec.library) or "uninstalled"
+        self.configuration_version = f"{key}/{self.metric_version}/{self.tool_version}"
+        if spec.library == "ragchecker":
+            self.configuration_version += "/" + (package_version("refchecker") or "uninstalled")
+        if spec.judge:
+            self.model = selection.model
+            self.temperature = 0
+            self.seed = 0
+            self.max_tokens = 2048
+            self.connection_fingerprint = sha256(selection.endpoint.encode()).hexdigest()
+        super().__init__(["sample." + field for field in spec.inputs])
+
+    def evaluate(self, sample):
+        return evaluate_selected([self], sample)[0]
+
+
+def _inputs(spec, row):
+    docs = row.get("documents")
+    for field in spec.inputs:
+        if field == "document_ids":
+            if not isinstance(docs, list) or any(not isinstance(d, dict) or not text_present(d.get("source_id")) for d in docs):
+                raise missing("Supply a source ID for every retrieved document.", "document_ids")
+            if not docs and spec.key == "ragas.id_precision":
+                raise missing("Precision needs at least one retrieved document.", "empty_retrieval")
+        elif field == "documents":
+            if not isinstance(docs, list) or not docs or any(
+                not isinstance(d, dict) or not text_present(d.get("text")) for d in docs
+            ):
+                raise missing("This metric needs the text of the retrieved documents.", "documents")
+        elif field == "reference_ids":
+            ids = row.get(field)
+            if not isinstance(ids, list) or not ids or not all(map(text_present, ids)):
+                raise missing("Supply the expected document IDs for this question.", "reference_ids")
+        elif not text_present(row.get(field)):
+            raise missing(f"This metric needs the {field} for this question.", field)
+    if spec.judge and row.get("conversation") and not text_present(row.get("standalone_query")):
+        raise missing("Supply a standalone question that resolves the earlier conversation.", "standalone_query")
+
+
+def run_async(factory):
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(factory())
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        return worker.submit(lambda: asyncio.run(factory())).result()
+
+
+def evaluate_selected(rules, row):
+    results = []
+    checker = judge = None
+    with ExitStack() as stack:
+        for rule in rules:
+            spec = rule._spec
+            key = spec.key.split(".")[1]
+            try:
+                _inputs(spec, row)
+                if package_version(spec.library) is None:
+                    raise ImportError(spec.library)
+                if spec.judge and judge is None:
+                    selection = rule._selection
+                    judge = stack.enter_context(LoopbackJudge(selection.endpoint, selection.model, max_tokens=rule.max_tokens))
+                if spec.library == "ragas":
+                    from ragang.toolkits.ragas_metrics import score
+                    value, evidence = run_async(lambda: score(key, row, judge))
+                else:
+                    from ragang.toolkits.checker_metrics import CheckerSession
+                    if checker is None:
+                        checker = CheckerSession(row, judge)
+                    value, evidence = checker.score(key)
+                if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value) or not 0 <= value <= 1:
+                    raise invalid_output()
+                result = Performance(value, rule.result_unit, spec.name, evidence=evidence,
+                                     direction=spec.direction, metric_version=rule.metric_version)
+                result = attach_evaluator_context(result, rule, parameter_binding_version=BINDING)
+            except Exception as exc:
+                if isinstance(exc, MeasurementError):
+                    kind, message = exc.kind, str(exc)
+                elif isinstance(exc, (ImportError, ModuleNotFoundError)):
+                    kind, message = "evaluator_dependency_missing", f"Install the RAGANG {spec.library} extra in the evaluator environment."
+                elif isinstance(exc, httpx.HTTPError):
+                    kind, message = "judge_adapter_error", "The local judge did not complete the request. Check the model and its address."
+                else:
+                    kind, message = "evaluator_error", f"{spec.name} could not complete the calculation ({type(exc).__name__})."
+                failure = {"type": kind, "message": message}
+                if isinstance(exc, MeasurementError) and exc.reason_code:
+                    failure["reason_code"] = exc.reason_code
+                result = unscored_metric(rule, parameter_binding_version=BINDING, failure=failure)
+            scope = result.scope
+            scope.update(evaluation_stage=spec.stage, toolkit_metric=spec.key)
+            if ("documents" in spec.inputs or "document_ids" in spec.inputs) and isinstance(row.get("documents"), list):
+                scope["documents_total"] = len(row["documents"])
+                if result.did_eval:
+                    scope["documents_evaluated"] = scope["documents_total"]
+            if "answer" in spec.inputs and isinstance(row.get("answer"), str):
+                scope["answer_chars_total"] = len(row["answer"])
+                if result.did_eval:
+                    scope["answer_chars_evaluated"] = scope["answer_chars_total"]
+            if result.did_eval and result.evidence and all("claim" in item for item in result.evidence):
+                scope["claims_evaluated"] = len(result.evidence)
+            results.append(result)
+    return results
