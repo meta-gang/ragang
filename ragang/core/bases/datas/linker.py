@@ -57,9 +57,3 @@ class Dependency:
 
     def get_dependencies(self) -> list[str]:
         return [d for d, _ in self.dependencies]
-
-
-if __name__ == '__main__':
-    link: Linker = Linker('m1') | Linker('m2') | Linker('m3')
-    dep: Dependency = link.build('m4')
-    print(dep)

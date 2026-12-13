@@ -19,7 +19,7 @@ def load_user_containers(proj_root: str):
         module = importlib.import_module("manager")  # import user_root/manager.py
 
         if not hasattr(module, "containers"):  # if containers() is not exist in user_root/manager.py
-            raise RagangStructureException(f"manager.py must define a 'containers()' function")
+            raise RagangStructureException("manager.py must define a 'containers()' function")
 
         return module.containers
     except (NoEntryPointException, RagangStructureException):

@@ -97,7 +97,7 @@ def run_experiment():
     # Case A: Valid 0.0
     p_zero = ValidZeroMetric(["starter.query", "generation.gen"]).evaluate("apple", "orange")
     p_zero = attach_evaluator_context(p_zero, ValidZeroMetric(["starter.query", "generation.gen"]))
-    print(f"Case A (Valid Zero Score):")
+    print("Case A (Valid Zero Score):")
     print(f"  did_eval={p_zero.did_eval}, score={p_zero.score}{p_zero.unit}, string='{p_zero}'")
 
     # Case B: Malformed Judge Output
@@ -110,7 +110,7 @@ def run_experiment():
             m_judge,
             exc
         )
-    print(f"\nCase B (Malformed Judge Failure):")
+    print("\nCase B (Malformed Judge Failure):")
     print(f"  did_eval={p_malformed.did_eval}, failure_type='{p_malformed.failure['type']}'")
     print(f"  failure_message='{p_malformed.failure['message']}'")
     print(f"  string='{p_malformed}'")
@@ -125,7 +125,7 @@ def run_experiment():
             m_timeout,
             exc
         )
-    print(f"\nCase C (API Timeout Failure):")
+    print("\nCase C (API Timeout Failure):")
     print(f"  did_eval={p_timeout.did_eval}, failure_type='{p_timeout.failure['type']}'")
     print(f"  string='{p_timeout}'")
 
@@ -160,21 +160,21 @@ def run_experiment():
     state = engine.get_result("fault_isolation_flow", qid)
 
     print(f"Query Result Generated: '{state.gen}'")
-    print(f"Pipeline Succeeded despite 2 metric failures!")
+    print("Pipeline Succeeded despite 2 metric failures!")
 
     diag = state.diagnosis
-    print(f"\nEvaluator Health Summary:")
+    print("\nEvaluator Health Summary:")
     print(f"  Total Attempted: {diag['evaluator_health']['evaluated'] + diag['evaluator_health']['not_evaluated']}")
     print(f"  Evaluated Successfully: {diag['evaluator_health']['evaluated']}")
     print(f"  Not Evaluated (Failed): {diag['evaluator_health']['not_evaluated']}")
     print(f"  Coverage: {diag['evaluator_health']['coverage'] * 100:.1f}%")
 
-    print(f"\nRecorded Unevaluated Observations:")
+    print("\nRecorded Unevaluated Observations:")
     for obs in diag["observations"]:
         if obs["code"] == "evaluator.not_evaluated":
             print(f"  - [{obs['stage']}:{obs['module']}] Metric: {obs['metric']}, Type: {obs['failure_type']}, Msg: {obs['message']}")
 
-    print(f"\nDiagnostic Inferences:")
+    print("\nDiagnostic Inferences:")
     for inf in diag["inferences"]:
         print(f"  - Code: {inf['code']}, Cause: {inf['possible_cause']}, Next Action: {inf['next_action']}")
 

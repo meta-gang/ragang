@@ -64,9 +64,6 @@ class BaseContainer(metaclass=ABCMeta):
             if re.fullmatch(r'^[A-Za-z0-9_]+$', module.module_id) is None:  # only allows alphabet, number, underscore
                 raise InvalidModuleIdException(module.module_id,
                                                "Only combination of alphabets, numbers, and underscores are allowed.")
-            # if module.module_id in ['gen']:
-            #     raise InvalidModuleIdException(module.module_id,
-            #                                    "'gen' is reserved. Use the other one instead.")
             ids.append(module.module_id)
         u_ids: set[str] = set(ids)
 
@@ -119,7 +116,7 @@ class BaseContainer(metaclass=ABCMeta):
                                                fore_color='yellow'))
                     tot_x_time += x_time
 
-            print(ANSIStyler.style(f"E2E Performances:", font_style='bold', fore_color='light-blue'))
+            print(ANSIStyler.style("E2E Performances:", font_style='bold', fore_color='light-blue'))
             for perf in state.performances or []:
                 print(ANSIStyler.style(f"\t{perf} ({tot_x_time:.4f}ms)", font_style='bold',
                                        fore_color='light-yellow'))

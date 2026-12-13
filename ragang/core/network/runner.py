@@ -3,7 +3,7 @@ import json
 import os
 import time
 import asyncio
-from typing import Dict, Tuple, List
+from typing import Tuple, List
 from pathlib import Path
 
 from ragang.core.utils.cli import get_history, history_path, history_revision, update_history, read_queries, run_started_at
@@ -30,7 +30,6 @@ class Runner:
         self.flow_id = flow_id
         self.history_root = history_root
         self._history_read_lock = asyncio.Lock()
-        self._query_store: Dict[str, str] = {}
         self._execution_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
         self._requests: dict[str, dict] = {}
@@ -48,7 +47,6 @@ class Runner:
         if engine is None:
             self.topic_map = {"start!": self._start_react, **evaluator_topics}
             return
-        self._install_status_callback()
 
         self.topic_map = {
             **evaluator_topics,
@@ -106,20 +104,6 @@ class Runner:
         if any(METRICS[key].judge for key in selection.metrics):
             result["judge_notice"] = JUDGE_NOTICE
         await self._reply(ws, "evaluator-replay", {"ok": True, **result})
-
-    def _install_status_callback(self):
-        try:
-            cont = self.engine.containers[self.flow_id]
-
-            async def on_status_async(module_id: str, statu: str):
-                await self.handler.broadcast("module-statu", {
-                    "module": module_id,
-                    "statu": statu
-                })
-
-            setattr(cont.storage, "_on_module_status", on_status_async)
-        except KeyError:
-            print(f"[Runner] Warning: Flow ID '{self.flow_id}' not found in engine containers.")
 
     async def setup_handlers(self):
         if self.engine is not None:

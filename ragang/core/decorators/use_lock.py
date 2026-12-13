@@ -8,5 +8,3 @@ def use_async_lock(lock: Lock):
                 return await method(*args, **kwargs)
         return wrapper
     return decorator
-
-# any other lock decorations...

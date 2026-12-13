@@ -25,7 +25,6 @@ Backends
 
 from __future__ import annotations
 
-from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import version
 import json
@@ -180,8 +179,3 @@ class TextAnalyzer:
 
     def terms(self, text: str) -> set[str]:
         return set(self.tokens(text))
-
-
-@lru_cache(maxsize=16)
-def default_analyzer(backend: str = "auto") -> TextAnalyzer:
-    return TextAnalyzer(backend)

@@ -155,13 +155,6 @@ class QueryGenerator:
             logger.error(f"쿼리 파싱 중 알 수 없는 오류: {e}")
             return []
 
-        except json.JSONDecodeError as e:
-            logger.error(f"JSON 파싱 실패: {e}. 응답 본문은 기록하지 않습니다.")
-            return []
-        except Exception as e:
-            logger.error(f"쿼리 파싱 중 알 수 없는 오류: {e}")
-            return []
-
     async def _call_llm_and_parse_async(
         self,
         context_text: str,

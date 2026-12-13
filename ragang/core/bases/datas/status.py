@@ -47,9 +47,6 @@ class Status:
     def active(self, source: str, destination: str) -> bool:
         return (source, destination) in self.x_status
 
-    def executed(self, mid: str) -> bool:
-        return mid in [src for src, _ in self.x_status]
-
     def find_loop_before_mid(self, target_mid: str, dept_mids: list[str]) -> str:
         department_ids = set(dept_mids)
         pending = [target_mid]
@@ -69,13 +66,3 @@ class Status:
                 if source == current and destination not in visited
             )
         return None
-
-
-if __name__ == '__main__':
-    flow = [('1', '2'), ('1', '3'), ('2', '4'), ('3', '4'), ('4', '5'), ('4', '6'), ('5', '7'), ('5', '2'), ('6', '7')]
-    x_status = [('1', '2'), ('1', '3'), ('2', '4'), ('3', '4'), ('4', '6')]
-    status = Status(flow)
-    status.x_status = x_status
-    print(status.x_status)
-    status.optimize_n_add_xs([('6', '7')])
-    print(status.x_status)

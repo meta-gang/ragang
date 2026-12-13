@@ -8,7 +8,6 @@ from ragang.metrics.builtin._validation import (
 )
 import re
 import json
-import numpy as np
 import logging
 
 logger = logging.getLogger(__name__)

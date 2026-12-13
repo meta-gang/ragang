@@ -170,17 +170,12 @@ class Orchestrator:
             output['metadata']['generated_from'] = ', '.join(doc_names)
             output['metadata']['generated_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             output['metadata']['n_queries'] = len(queries)
-            # f.write(f"# Generated from: {', '.join(doc_names)}\n")
-            # f.write(f"# Generated at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-            # f.write(f"# Total Queries: {len(queries)}\n")
 
             type_counts = Counter(q.type.value for q in queries)
             output['metadata']['query_types'] = {}
             for q_type, count in sorted(type_counts.items()):
                 output['metadata']['query_types'][q_type] = count
-                # f.write(f"#   - {q_type}: {count}\n")
 
-            # f.write("\n" + "=" * 40 + "\n\n")
 
             # --- 쿼리 데이터 작성 ---
             for i, q in enumerate(queries):
@@ -192,13 +187,6 @@ class Orchestrator:
                     query['reference'] = q.reference
                 if q.answer:
                     query['answer'] = q.answer
-                # f.write(f"# idx: {i + 1}\n")
-                # f.write(f"# type: {q.type.value}\n")
-                # if q.reference:
-                #     f.write(f"# reference: {q.reference}\n")
-                # f.write(f"{q.query.replace('\n', ' ')}\n")
-                # if q.answer:
-                #     f.write(f"# answer: {q.answer.replace('\n', ' ')}\n")
                 output['query'].append(query)
 
             f.write(json.dumps(output, ensure_ascii=False))

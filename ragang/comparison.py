@@ -7,7 +7,6 @@ import math
 from fractions import Fraction
 import json
 from statistics import fmean, mean, pstdev
-from typing import Any
 
 from ragang.evaluator import performance_metadata_error, valid_score_value
 
