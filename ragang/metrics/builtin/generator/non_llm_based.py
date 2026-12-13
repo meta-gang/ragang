@@ -43,28 +43,24 @@ class BaseBuiltinMetric(BaseMetric):
 
 
 class AnswerContextSimilarity(BaseBuiltinMetric):
-    """
-    Average of cosine similarity between the generated answer and retrieval chunks
+    """Average of cosine similarity between the generated answer and retrieval chunks.
 
-    :param embedding_adapter: The embedding model to use
-    :type: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     metric_version = "legacy-absolute-cosine-v1"
     evaluation_kind = "experimental_similarity_proxy"
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
-        """
-        Compute average cosine similarity between embedded retrieval chunks and generator's answer
+        """Compute average cosine similarity between embedded retrieval chunks and generator's answer.
 
-        :param ret_docs: retrieval chunks
-        :type ret_docs: list[str]
-        :param gen: Genrator's answer
-        :type gen: str
-        :returns: mean of cosine similarities between gen and each retrieval chunks
-        :rtype: Performance
+        Args:
+            ret_docs: Retrieval chunks.
+            gen: The generator's answer.
+
+        Returns:
+            Mean of cosine similarities between gen and each retrieval chunks.
         """
         if not (valid_texts(ret_docs) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='ACS', _eval=False,
@@ -80,27 +76,23 @@ class AnswerContextSimilarity(BaseBuiltinMetric):
 
 
 class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
-    """
-    Veriance of angles beteween embedded generator's answer and each retrieval chunks
+    """Variance of angles between embedded generator's answer and each retrieval chunks.
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     metric_version = "2"
 
     def evaluate(self, ret_docs: list[str], gen: str):
-        """
-        Compute veriance of angles between generator's answer and each retrieval chunks
+        """Compute variance of angles between generator's answer and each retrieval chunks.
 
-        :param ret_docs: Retrieval text chunks
-        :type ret_docs: list[str]
-        :param gen: Generator's text answer
-        :type gen: str
-        :returns: Veriance of angles beteween gen_vec and each chunk_vecs
-        :rtype: Performance
+        Args:
+            ret_docs: Retrieval text chunks.
+            gen: Generator's text answer.
+
+        Returns:
+            Variance of angles between gen_vec and each chunk_vecs.
         """
         if not (valid_texts(ret_docs, minimum=2) and valid_text(gen)):
             return Performance(unit='1 - angle variance', metric='ACSV', _eval=False,
@@ -116,9 +108,8 @@ class AnswerCentricSimilarityVariance(BaseBuiltinMetric):
 
 
 class MutualInformation_KSG(BaseBuiltinMetric):
-    """
-    Estimates the mutual information between how much the answer reflects each retrieved
-    chunk and how relevant that chunk is to the query, using the KSG estimator.
+    """Estimates the mutual information between how much the answer reflects each retrieved chunk and how
+    relevant that chunk is to the query, using the KSG estimator.
 
     One paired sample is taken per retrieved chunk:
 
@@ -131,14 +122,9 @@ class MutualInformation_KSG(BaseBuiltinMetric):
     .. note:: The sample size equals the number of retrieved chunks, so the estimate is
         high-variance at small ``top_k``. Raise ``top_k`` for a more stable reading.
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :param k: Number of nearest neighbors. Shrunk automatically when fewer chunks are retrieved.
-    :type k: int
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
-    :ivar k: Number of nearest neighbors used in the KSG estimation
-    :vartype k: int
+    Args:
+        embedding_adapter: The embedding model to use.
+        k: Number of nearest neighbors. Shrunk automatically when fewer chunks are retrieved.
     """
 
     metric_version = "2"
@@ -153,19 +139,17 @@ class MutualInformation_KSG(BaseBuiltinMetric):
         self.k = k
 
     def evaluate(self, ret_docs: list[str], generation: str, query: str) -> Performance:
-        """
-        Estimate the statistical dependency between the answer's use of each retrieved chunk
-        and that chunk's relevance to the query, using the KSG(Kraskov Stoegbauer Grassberger)
-        method over one paired sample per chunk.
+        """Estimate the statistical dependency between the answer's use of each retrieved chunk and that
+        chunk's relevance to the query, using the KSG (Kraskov-Stoegbauer-Grassberger) method over one paired
+        sample per chunk.
 
-        :param ret_docs: Retrieval chunks
-        :type ret_docs: list[str]
-        :param generation: Generated answer
-        :type generation: str
-        :param query: User query
-        :type query: str
-        :returns: Estimated mutual information score
-        :rtype: Performance
+        Args:
+            ret_docs: Retrieval chunks.
+            generation: Generated answer.
+            query: User query.
+
+        Returns:
+            Estimated mutual information score.
         """
         if not (valid_texts(ret_docs, minimum=2) and valid_text(generation) and valid_text(query)):
             return Performance(unit='nats', metric='MI_GC_KSG', _eval=False, metric_version=self.metric_version,
@@ -206,15 +190,14 @@ class RetrievalDeviationfromAnswer(BaseBuiltinMetric):
     evaluation_kind = "experimental_source_dispersion"
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
-        """
-        Return the inverse-scaled mean squared distance from the document centroid.
+        """Return the inverse-scaled mean squared distance from the document centroid.
 
-        :param ret_docs: Retrieval chunks
-        :type ret_docs: list[str]
-        :param gen: Generator's answer
-        :type gen: str
-        :returns: Inverse of one plus the document dispersion
-        :rtype: Performance
+        Args:
+            ret_docs: Retrieval chunks.
+            gen: Generator's answer.
+
+        Returns:
+            Inverse of one plus the document dispersion.
         """
         if not (valid_texts(ret_docs) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='RDA', _eval=False,
@@ -231,27 +214,25 @@ class RetrievalDeviationfromAnswer(BaseBuiltinMetric):
 
 
 class RetrievaltopkMeanAnswerSimilarity(BaseBuiltinMetric):
-    """
-    Measure how well the generated answer aligns with the most relevant subset of retrieved chunks based on cosine similarity with the query, using dynamic top-k selection and centroid comparison
+    """Measure how well the generated answer aligns with the most relevant subset of retrieved chunks based
+    on cosine similarity with the query, using dynamic top-k selection and centroid comparison.
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     def evaluate(self, ret_docs: list[str], gen: str, query: str):
-        """
-        Compute the similarity score by selecting top-k retrieved chunks based on query similarity drop-off, comparing centroids of the top-k and full set against the generated answer, and applying a sigmoid-based adjustment using z-score to account for uniformly relevant or noise-free retrievals.
+        """Compute the similarity score by selecting top-k retrieved chunks based on query similarity drop-off,
+        comparing centroids of the top-k and full set against the generated answer, and applying a
+        sigmoid-based adjustment using z-score to account for uniformly relevant or noise-free retrievals.
 
-        :param ret_docs: Retrieved chunks
-        :type ret_docs: list[str]
-        :param gen: Generator's answer
-        :type gen: str
-        :param query: User query
-        :type query: str
-        :returns: Adjusted similarity score emphasizing top-k retrieval relevance
-        :rtype: Performance
+        Args:
+            ret_docs: Retrieved chunks.
+            gen: Generator's answer.
+            query: User query.
+
+        Returns:
+            Adjusted similarity score emphasizing top-k retrieval relevance.
         """
         if not (valid_texts(ret_docs, minimum=2) and valid_text(gen) and valid_text(query)):
             return Performance(unit='heuristic score', metric='RMAS', _eval=False,

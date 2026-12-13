@@ -1,9 +1,10 @@
+"""Personas and tasks that give generated questions a realistic context."""
+
 import asyncio
 import random
 import logging
 from typing import List, Tuple
 
-# LLM 어댑터 및 모델 임포트
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.core.utils.query_generator.models import DocSummary, Explanation, Scenario
 from ragang.core.utils.query_generator.prompts import prompt_match_jobs
@@ -13,16 +14,14 @@ NUM_OF_SCENARIOS_PER_DOC = 5
 logger = logging.getLogger(__name__)
 
 
-# --- 프롬프트 정의 ---
-
-
 class ScenarioGenerator:
-    """
-    🎭 ScenarioGenerator 클래스
-    역할 (Responsibility): 분석된 문서 요약(DocSummary)을 바탕으로 쿼리 생성의 맥락이 될 페르소나와 시나리오를 생성합니다.
+    """Create personas and tasks from document summaries.
+
+    The LLM suggests the jobs of people who would read a document. Every other persona
+    attribute is sampled from the fixed lists below.
     """
 
-    # --- 1. 데이터 목록 (이전과 동일) ---
+    # Korean persona attributes that are inserted into the prompts.
     NAME_GENDER_LIST: List[Tuple[str, str]] = [
         ("김철수", "남성"), ("이영희", "여성"), ("박준호", "남성"),
         ("최지우", "여성"), ("정재훈", "남성"), ("윤숙희", "여성"),
@@ -99,14 +98,23 @@ class ScenarioGenerator:
         "논쟁적인 주장에 대한 팩트체크"
     ]
 
-    # --- 2. 클래스 초기화 ---
     def __init__(self, llm_adapter: BaseLLMAdapter):
+        """Keep the adapter.
+
+        Args:
+            llm_adapter: Adapter that answers the job prompt.
+        """
         self.llm_adapter = llm_adapter
 
-    # --- 3. Private Methods (Async) ---
-
     async def _call_llm_single(self, prompt: str) -> dict:
-        """ [비동기] 단일 프롬프트를 비동기적으로 전송하고 결과를 반환합니다. """
+        """Send one prompt.
+
+        Args:
+            prompt: Prompt to send.
+
+        Returns:
+            The adapter response, or ``{"text": ""}`` when the call failed.
+        """
         try:
             results = await self.llm_adapter.request_async_batch([prompt], [""], max_workers=1)
             if not results:
@@ -122,7 +130,15 @@ class ScenarioGenerator:
             return {"text": ""}
 
     def _parse_job_list_from_response(self, response_text: str, doc_index: int) -> List[str]:
-        """ [동기] LLM 응답 텍스트를 파싱하여 직업 리스트를 반환합니다. """
+        """Read a comma-separated job list and bring it to ten entries.
+
+        Args:
+            response_text: LLM response.
+            doc_index: Document index, used for logging.
+
+        Returns:
+            The first ten jobs, filled up from ``BASE_JOB_LIST`` when fewer were returned.
+        """
         relevant_jobs = []
         if response_text:
             relevant_jobs = [job.strip() for job in response_text.split(',') if job.strip()]
@@ -145,7 +161,14 @@ class ScenarioGenerator:
         return relevant_jobs
 
     async def _get_job_list_for_doc_async(self, doc_explanation: Explanation) -> List[str]:
-        """ [비동기] (gather의 대상) 단일 문서를 받아 LLM을 호출하고 파싱된 직업 리스트를 반환합니다. """
+        """Ask the LLM which jobs fit one document.
+
+        Args:
+            doc_explanation: Summary of the document.
+
+        Returns:
+            Ten job titles.
+        """
 
         base_job_list_str = ", ".join(self.BASE_JOB_LIST)
         prompt = prompt_match_jobs.format(
@@ -159,18 +182,23 @@ class ScenarioGenerator:
         return self._parse_job_list_from_response(response_text, doc_explanation.index)
 
     async def _get_all_job_lists_async(self, doc_explanations: List[Explanation]) -> List[List[str]]:
-        """ [비동기] 모든 문서의 요약본을 받아, 병렬로 LLM을 호출하고 모든 직업 리스트를 반환합니다. """
+        """Request the job lists of all documents concurrently.
 
-        # 병렬로 실행할 작업(LLM 호출) 목록 생성
+        Args:
+            doc_explanations: Summary of each document.
+
+        Returns:
+            One job list per document, in order.
+        """
+
         tasks = [
             self._get_job_list_for_doc_async(exp)
             for exp in doc_explanations
         ]
 
-        # asyncio.gather를 통해 모든 작업을 동시에 실행하고 결과를 순서대로 받음
         all_job_lists = await asyncio.gather(*tasks, return_exceptions=True)
 
-        # 예외 처리: 만약 특정 작업이 실패했다면, 해당 문서는 기본 직업 목록으로 대체
+        # A document whose request failed falls back to the default jobs.
         final_job_lists = []
         for i, result in enumerate(all_job_lists):
             if isinstance(result, Exception):
@@ -181,23 +209,26 @@ class ScenarioGenerator:
 
         return final_job_lists
 
-    # --- 4. Private Methods (Sync) ---
-
     def _generate_scenarios_for_doc_sync(self, doc_index: int, relevant_jobs: List[str]) -> List[Scenario]:
-        """
-        [동기] 미리 받아온 직업 리스트를 바탕으로 한 문서에 대한 3개의 페르소나와 시나리오를 생성합니다.
-        (이 함수는 LLM 호출을 하지 않습니다.)
+        """Combine random persona attributes for one document. Makes no LLM call.
+
+        Args:
+            doc_index: Document index, used for logging.
+            relevant_jobs: Jobs to choose from.
+
+        Returns:
+            ``NUM_OF_SCENARIOS_PER_DOC`` scenarios with one task each.
         """
         generated_scenarios_for_doc: List[Scenario] = []
 
-        if not relevant_jobs:  # 비어있는 리스트가 넘어온 경우에 대한 방어
+        if not relevant_jobs:  # random.choice needs at least one job
             logger.warning(f"Doc {doc_index}에 대한 직업 목록이 비어있습니다. 기본 목록을 사용합니다.")
             relevant_jobs = random.sample(self.BASE_JOB_LIST, 10)
 
         for _ in range(NUM_OF_SCENARIOS_PER_DOC):
             name, gender = random.choice(self.NAME_GENDER_LIST)
             age = random.choice(self.AGE_LIST)
-            job = random.choice(relevant_jobs)  # 미리 받아온 리스트에서 선택
+            job = random.choice(relevant_jobs)  # fetched from the LLM beforehand
 
             pers_traits = random.sample(self.PERSONALITY_TRAITS, min(3, len(self.PERSONALITY_TRAITS)))
             knowledge = random.choice(self.DOMAIN_KNOWLEDGE_LIST)
@@ -217,16 +248,16 @@ class ScenarioGenerator:
 
         return generated_scenarios_for_doc
 
-    # --- 5. Public Method ---
-
     def generate_scenarios(self, summaries: List[DocSummary]) -> List[Scenario]:
-        """
-        [동기] (Public) 전체 문서 요약 리스트를 받아, 각 문서에 대한 페르소나와 
-        구체적인 시나리오를 생성합니다.
-        
-        동작:
-        1. (Async) 모든 문서의 직업 리스트를 LLM으로 병렬 조회합니다.
-        2. (Sync) 조회된 직업 리스트를 바탕으로 페르소나와 시나리오를 동기적으로 조합합니다.
+        """Create the scenarios of every document.
+
+        Runs the asynchronous LLM calls to completion, so it must not be called from a running event loop.
+
+        Args:
+            summaries: Document summaries.
+
+        Returns:
+            Scenarios of all documents in one list, or an empty list when the job requests failed.
         """
         if not summaries:
             logger.warning("입력된 요약 리스트(summaries)가 비어있습니다.")
@@ -236,14 +267,12 @@ class ScenarioGenerator:
         if not doc_explanations:
             return []
 
-        # 1. (Async) 모든 직업 리스트를 병렬로 가져옴
         try:
             all_job_lists = asyncio.run(self._get_all_job_lists_async(doc_explanations))
         except Exception as e:
             logger.error(f"시나리오 생성 비동기 작업(asyncio.run) 실행 중 최상위 오류 발생: {e}")
             return []
 
-        # 2. (Sync) 가져온 리스트를 바탕으로 페르소나 동기적 조합
         output_scenarios: List[Scenario] = []
         for i, doc_summary in enumerate(summaries):
             doc_index = doc_summary.docExplanation.index

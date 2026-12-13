@@ -9,6 +9,14 @@ import sqlite3
 
 @contextmanager
 def open_observations(path: Path):
+    """Open the store for one writing transaction, creating it when needed.
+
+    Args:
+        path: SQLite file. A new file is readable by its owner only.
+
+    Yields:
+        The database connection. The transaction commits on success and rolls back on an error.
+    """
     # The per-flow observer lock serializes writers and deduplicates paid evaluations.
     if not path.exists():
         os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))

@@ -17,25 +17,21 @@ class BaseBuiltinMetric(BaseMetric):
 
 
 class AnswerQuerySimilarity(BaseBuiltinMetric):
-    """
-    Cosine similarity between the genrated anser and user
+    """Cosine similarity between the generated answer and the user query.
 
-    :param embedding_adapter: The embedding model to use
-    :type: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     def evaluate(self, query: str = None, gen: str = None) -> Performance:
-        """
-        Compute cosine similarity between the embedded genrated anser and user query
+        """Compute cosine similarity between the generated answer and the user query.
 
-        :param query: User query
-        :type query: str
-        :param gen: Genrateor's answer
-        :type gen: str
-        :returns: Cosine similarity between query_vec and ans_vec
-        :rtype: Performance
+        Args:
+            query: User query.
+            gen: The generator's answer.
+
+        Returns:
+            Cosine similarity between query_vec and ans_vec.
         """
         if not (valid_text(query) and valid_text(gen)):
             return Performance(unit='-1 to 1', metric='AQS', _eval=False,
@@ -51,23 +47,21 @@ class AnswerQuerySimilarity(BaseBuiltinMetric):
 
 
 class e2eCosineConsistencyMetric(BaseBuiltinMetric):
-    """
-    End to end consistency metric via mean cosine-similarity.
+    """End to end consistency metric via mean cosine-similarity.
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model to use
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     def evaluate(self, query: str = None, gens: list[str] = None) -> Performance:
-        """
-        Calculates the mean cosine similarity between each pair of generated answers.
+        """Calculates the mean cosine similarity between each pair of generated answers.
 
-        :param gens: list of generated answers
-        :type gens: list[str]
-        :returns: Performance object with the mean cosine similarity score
-        :rtype: Performance
+        Args:
+            query: Not used by the calculation.
+            gens: List of generated answers.
+
+        Returns:
+            Performance object with the mean cosine similarity score.
         """
         if not (valid_texts(gens, minimum=2)):
             return Performance(unit='-1 to 1', metric='E2E Consistency', _eval=False,
@@ -92,25 +86,21 @@ class e2eCosineConsistencyMetric(BaseBuiltinMetric):
 
 
 class e2eCovarianceConsistencyMetric(BaseBuiltinMetric):
-    """
-    End to end consistency metric via variance of cosine-similarity.
+    """End to end consistency metric via variance of cosine-similarity.
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model to use
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     def evaluate(self, query: str = None, gens: list[str] = None) -> Performance:
-        """
-        Calculates the variance of cosine similarities between the query and each generated answer.
+        """Calculates the variance of cosine similarities between the query and each generated answer.
 
-        :param query: input query string
-        :type query: str
-        :param gens: list of generated answers
-        :type gens: list[str]
-        :returns: Performance object with the variance of cosine similarities
-        :rtype: Performance
+        Args:
+            query: Input query string.
+            gens: List of generated answers.
+
+        Returns:
+            Performance object with the variance of cosine similarities.
         """
         if not (valid_text(query) and valid_texts(gens, minimum=2)):
             return Performance(unit='variance', metric='E2E Query-Answer Consistency Variance', _eval=False,

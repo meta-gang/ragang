@@ -103,7 +103,6 @@ def run_experiment():
     results = []
     for kind, kwargs in perturbations:
         res = perturb_retrieval(BASELINE_DOCUMENTS, kind=kind, **kwargs)
-        variant_docs = res["documents"]
         prov = res["provenance"]
 
         print(f"\n--- Perturbation: {kind} ---")
@@ -139,7 +138,7 @@ def run_experiment():
     print(f"Paired Queries: {cf_report['counterfactual']['paired_query_count']}")
     print(f"Causal Claim Supported: {cf_report['counterfactual']['causal_claim_supported']}")
     print(f"Interpretation Note: {cf_report['counterfactual']['interpretation']}")
-    print(f"Metric Deltas:")
+    print("Metric Deltas:")
     for m in cf_report["metrics"]:
         print(f"  - [{m['stage']}:{m['module']}] {m['metric']}: Baseline={m['baseline']['mean']}{m['unit']}, Candidate={m['candidate']['mean']}{m['unit']}, Delta={m['delta']}{m['unit']}")
 

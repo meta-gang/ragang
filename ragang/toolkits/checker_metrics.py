@@ -29,6 +29,19 @@ class StructuredExtractor(LLMExtractor):
     """Keep RefChecker prompts and extraction flow, parsing model output only as JSON."""
 
     def parse_claims(self, response, *args, **kwargs):
+        """Parse claims from a JSON answer.
+
+        Args:
+            response: Judge answer.
+            *args: Ignored arguments of the RefChecker interface.
+            **kwargs: Ignored arguments of the RefChecker interface.
+
+        Returns:
+            The distinct claims as triplets.
+
+        Raises:
+            MeasurementError: If the answer is malformed or holds no claim.
+        """
         try:
             data = parse_judge_json(response)
             if not isinstance(data, dict) or set(data) != {"claims"} or not isinstance(data["claims"], list):
@@ -48,6 +61,11 @@ class StructuredExtractor(LLMExtractor):
 
 
 class CheckerSession:
+    """RAGChecker state of one sample, shared by all of its metrics.
+
+    Claims and entailment labels are requested once and reused. A failed step fails every metric
+    that depends on it without asking the judge again.
+    """
     def __init__(self, sample, judge):
         self.judge = judge
         self.failures = {}
@@ -61,6 +79,7 @@ class CheckerSession:
         self.checker.extractor = StructuredExtractor(model="local")
 
     def extract(self, prompts):
+        """Return the raw claim extraction answer for each prompt."""
         answers = []
         for prompt in prompts:
             response = self.judge.request_json(
@@ -73,6 +92,7 @@ class CheckerSession:
         return answers
 
     def labels(self, prompts):
+        """Return the entailment label for each prompt."""
         answers = []
         for prompt in prompts:
             response = self.judge.request_json("Classify the single claim in the supplied task. Return the decision in the JSON label field.", prompt, _SCHEMA)
@@ -86,6 +106,17 @@ class CheckerSession:
         return answers
 
     def score(self, name):
+        """Calculate one RAGChecker metric.
+
+        Args:
+            name: Metric name without the library prefix.
+
+        Returns:
+            The score and its evidence.
+
+        Raises:
+            MeasurementError: If the judge output is unusable or the metric has no denominator.
+        """
         for req in METRIC_REQUIREMENTS[name]:
             if getattr(self.row, req) is not None:
                 continue

@@ -7,7 +7,6 @@ import math
 from fractions import Fraction
 import json
 from statistics import fmean, mean, pstdev
-from typing import Any
 
 from ragang.evaluator import performance_metadata_error, valid_score_value
 
@@ -157,6 +156,14 @@ def _pipeline_latency(state: dict) -> float | None:
 
 
 def summarize_run(states: dict[str, dict]) -> dict:
+    """Aggregate the metrics, failures and latency of one saved run.
+
+    Args:
+        states: Serialized states keyed by query ID.
+
+    Returns:
+        The summary used by the comparison reports.
+    """
     metric_groups = defaultdict(lambda: {"scores": [], "not_evaluated": 0,
                                           "identities": set(), "query_final_scores": []})
     failure_types = defaultdict(int)

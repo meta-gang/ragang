@@ -2,6 +2,16 @@ import math
 
 
 def serializable(cls):
+    """Add a ``serialize()`` method that returns JSON-ready instance attributes.
+
+    Non-finite floats become ``None`` because JSON cannot represent them.
+
+    Args:
+        cls: Class to extend.
+
+    Returns:
+        The same class.
+    """
     def __serialize(obj):
         from ragang.core.bases.abstracts.base_module import BaseModule
 

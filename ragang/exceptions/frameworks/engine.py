@@ -1,6 +1,6 @@
 class FlowIdNotFoundException(Exception):
-    pass
+    """The engine has no flow with this ID."""
 
 
 class FlowExecutionLimitException(RuntimeError):
-    pass
+    """A flow reached ``max_steps`` without an answer."""

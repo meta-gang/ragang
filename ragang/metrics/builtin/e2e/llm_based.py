@@ -22,25 +22,21 @@ class BaseBuiltinMetric(BaseMetric):
 
 
 class E2ESYNRelevancyMetric(BaseBuiltinMetric):
-    """
-    End to end relevancy metric via Yes/No judgement.
+    """End to end relevancy metric via Yes/No judgement.
 
-    :param llm_adapter: The LLM model to use
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model to use
-    :vartype llm_adapter: BaseLLMAdapter
+    Args:
+        llm_adapter: The LLM model to use.
     """
 
     def evaluate(self, query: str = None, gen: str = None) -> Performance:
-        """
-        Judges the relevancy of the generated answer to the query using a Yes/No response from an LLM.
+        """Judges the relevancy of the generated answer to the query using a Yes/No response from an LLM.
 
-        :param query: The input query string.
-        :type query: str
-        :param gen: The generated answer string.
-        :type gen: str
-        :returns: A Performance object with a score of 1 for "Yes" and 0 for "No", or np.nan on failure.
-        :rtype: Performance
+        Args:
+            query: The input query string.
+            gen: The generated answer string.
+
+        Returns:
+            A Performance object with a score of 1 for "Yes" and 0 for "No". Failures stay unscored.
         """
         if not (valid_text(query) and valid_text(gen)):
             return Performance(unit='binary', metric='Yes/No Relevancy', _eval=False,
@@ -94,25 +90,21 @@ class E2ESYNRelevancyMetric(BaseBuiltinMetric):
 
 
 class E2EScoringRelevancyMetric(BaseBuiltinMetric):
-    """
-    End to end relevancy metric via simple scoring.
+    """End to end relevancy metric via simple scoring.
 
-    :param llm_adapter: The LLM model to use
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model to use
-    :vartype llm_adapter: BaseLLMAdapter
+    Args:
+        llm_adapter: The LLM model to use.
     """
 
     def evaluate(self, query: str = None, gen: str = None) -> Performance:
-        """
-        Scores the relevancy of the generated answer to the query on a scale of 0, 1, or 2.
+        """Scores the relevancy of the generated answer to the query on a scale of 0, 1, or 2.
 
-        :param query: The input query string.
-        :type query: str
-        :param gen: The generated answer string.
-        :type gen: str
-        :returns: A Performance object with the relevancy score, or np.nan on failure.
-        :rtype: Performance
+        Args:
+            query: The input query string.
+            gen: The generated answer string.
+
+        Returns:
+            A Performance object with the relevancy score. Failures stay unscored.
         """
         if not (valid_text(query) and valid_text(gen)):
             return Performance(unit='0 to 1', metric='Simple Score Relevancy', _eval=False,
@@ -162,17 +154,11 @@ class E2EScoringRelevancyMetric(BaseBuiltinMetric):
 
 
 class E2EQGenRelevancyMetric(BaseBuiltinMetric):
-    """
-    End to end relevancy metric via question generation.
+    """End to end relevancy metric via question generation.
 
-    :param llm_adapter: The LLM model to use for generating questions.
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model.
-    :vartype llm_adapter: BaseLLMAdapter
-    :param embedding_adapter: The embedding model to use for calculating similarity.
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model.
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        llm_adapter: The LLM model to use for generating questions.
+        embedding_adapter: The embedding model to use for calculating similarity.
     """
 
     metric_version = "2"
@@ -182,15 +168,15 @@ class E2EQGenRelevancyMetric(BaseBuiltinMetric):
     result_metric_version = metric_version
 
     def evaluate(self, query: str = None, gen: str = None) -> Performance:
-        """
-        Calculates relevancy by generating questions from the answer and measuring their similarity to the original query.
+        """Calculates relevancy by generating questions from the answer and measuring their similarity to the
+        original query.
 
-        :param query: The input query string.
-        :type query: str
-        :param gen: The generated answer string.
-        :type gen: str
-        :returns: A similarity estimate, or an unscored result if either adapter fails.
-        :rtype: Performance
+        Args:
+            query: The input query string.
+            gen: The generated answer string.
+
+        Returns:
+            A similarity estimate, or an unscored result if either adapter fails.
         """
         if not (valid_text(query) and valid_text(gen)):
             return Performance(unit=self.result_unit, metric=self.result_name, _eval=False, metric_version=self.metric_version,

@@ -170,32 +170,3 @@ class MilvusAdapter(BaseMilvusAdapter):
         except Exception as e:
             print(f"Failed to retrieve data from {collection_name}: {e}")
             return None
-
-
-if __name__ == '__main__':
-    # Example usage
-    milvus_adapter = MilvusAdapter()
-
-    collection_name = "my_collection"
-
-    # Drop collection if it exists for a clean run
-    if milvus_adapter.has_collection(collection_name):
-        milvus_adapter.drop_collection(collection_name)
-
-    # Create a collection
-    dimension = 8
-    milvus_adapter.create_collection(collection_name, dimension)
-
-    # Insert data
-    import numpy as np
-
-    vectors = np.random.rand(10, dimension).tolist()
-    texts = [f"This is text for vector {i}" for i in range(10)]
-    milvus_adapter.insert(collection_name, [vectors, texts])
-    milvus_adapter.create_index(collection_name)
-
-    # Retrieve data
-    query_vectors = np.random.rand(1, dimension).tolist()
-    results = milvus_adapter.retrieve(collection_name, query_vectors, top_k=3)
-    print("Query results:")
-    print(results)

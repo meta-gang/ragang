@@ -68,6 +68,17 @@ def _loopback_endpoint(value: str) -> str:
 
 
 def load(api_key: str | None = None) -> dict:
+    """Create the adapters of the profile named in ``RAGANG_PROFILE``.
+
+    Args:
+        api_key: Not used by the local profiles.
+
+    Returns:
+        The document index (``vec``), the embedding adapter (``emb``) and the LLM adapter (``llm``).
+
+    Raises:
+        ValueError: If the profile is unknown or ``datas/docs`` holds no text.
+    """
     profile = os.environ.get('RAGANG_PROFILE', 'offline')
     if profile not in {'offline', 'ollama'}:
         raise ValueError('RAGANG_PROFILE must be offline or ollama')

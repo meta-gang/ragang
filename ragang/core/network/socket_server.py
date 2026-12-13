@@ -1,3 +1,5 @@
+"""WebSocket server behind the dashboard."""
+
 import asyncio
 import logging
 import hmac
@@ -15,6 +17,18 @@ from ragang.core.utils.modules import create_engine
 
 async def main(root_path: str, flow_id: str, host: str, port: int,
                session_token: str | None = None, allowed_origins=None, on_ready=None, *, history_only=False):
+    """Serve the dashboard WebSocket until it is cancelled.
+
+    Args:
+        root_path: Project directory.
+        flow_id: Flow to show.
+        host: Address to bind.
+        port: Port to bind.
+        session_token: Token that clients must supply, or ``None`` to skip the check.
+        allowed_origins: Accepted ``Origin`` headers. Defaults to the local dashboard.
+        on_ready: Called once the server accepts connections.
+        history_only: Follow saved results without loading the RAG pipeline.
+    """
     # disable websocket log to appear inside user console
     # further we should handle these logs with some log file
     logging.getLogger('websockets').setLevel(logging.CRITICAL)

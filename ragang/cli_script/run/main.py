@@ -1,4 +1,3 @@
-import json
 import os
 import time
 from argparse import Namespace
@@ -11,6 +10,15 @@ from ragang.exceptions.user.cli import NotAllowedQueryFileException
 
 
 def run(args: Namespace):
+    """Run ``ragang run``: send a query file through the flows and print the evaluation.
+
+    Returns:
+        Answers keyed by flow and query ID.
+
+    Raises:
+        NotAllowedQueryFileException: If the file is outside ``datas/queries`` or has the wrong type.
+        SystemExit: If at least one query failed.
+    """
     flow_id = args.flow_id
     user_root = Path(os.getcwd())
     query_path = user_root / "datas/queries/" / args.query_path

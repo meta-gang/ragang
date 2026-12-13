@@ -3,7 +3,7 @@
 ## 저장소 역할
 
 - Backend/core repository: `ragang` package, CLI, history/WebSocket server, test, bundled web asset
-- Frontend source repository: `RAG-APP-UI` React/TypeScript source
+- Frontend source repository: `ragang-frontend` React/TypeScript source
 - `ragang/web/`: frontend source가 아니라 검증된 production build의 배포 사본
 
 구조 설명은 [architecture overview](../architecture/overview.md), 평가 의미론은
@@ -21,7 +21,7 @@ python3.13 -m venv .venv
 Node dependency는 frontend lockfile을 기준으로 설치합니다.
 
 ```bash
-cd ../RAG-APP-UI
+cd ../ragang-frontend
 npm ci
 ```
 
@@ -59,7 +59,7 @@ judge parsing, graph cycle은 deterministic fake로 검증합니다.
 백엔드·UI 검증을 함께 실행하고 결과를 JSON으로 남기려면 저장소 루트에서 실행합니다.
 
 ```bash
-.venv/bin/python scripts/verify_usability.py --ui-path ../RAG-APP-UI
+.venv/bin/python scripts/verify_usability.py --ui-path ../ragang-frontend
 ```
 
 범위 선택·실패 해석·실제 사용성 과제는 [검증팩 안내](../validation/USABILITY_TASKS.md),

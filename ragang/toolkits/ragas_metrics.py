@@ -14,12 +14,25 @@ _analytics.do_not_track.cache_clear()
 
 
 class StructuredJudge(InstructorBaseRagasLLM):
+    """Ragas LLM that answers through the configured judge and collects its verdicts as evidence."""
     def __init__(self, client):
         self.client = client
         self.statements = []
         self.evidence = []
 
     def generate(self, prompt, response_model):
+        """Ask the judge for one structured answer.
+
+        Args:
+            prompt: Prompt written by Ragas.
+            response_model: Pydantic model of the expected answer.
+
+        Returns:
+            The validated answer.
+
+        Raises:
+            MeasurementError: If the answer is incomplete or changes the extracted statements.
+        """
         response = self.client.request_json(
             "Follow the evaluation task and return the required JSON. Keep statement wording when assigning verdicts.",
             prompt, response_model.model_json_schema())
@@ -47,10 +60,21 @@ class StructuredJudge(InstructorBaseRagasLLM):
             raise invalid_output() from None
 
     async def agenerate(self, prompt, response_model):
+        """Asynchronous entry point required by Ragas. Calls ``generate``."""
         return self.generate(prompt, response_model)
 
 
 async def score(key, row, client):
+    """Calculate one Ragas metric.
+
+    Args:
+        key: Metric name without the library prefix.
+        row: Validated sample.
+        client: Judge, or ``None`` for metrics that need none.
+
+    Returns:
+        The score and its evidence.
+    """
     if key in {"id_recall", "id_precision"}:
         from ragas import SingleTurnSample
         from ragas.metrics import IDBasedContextPrecision, IDBasedContextRecall

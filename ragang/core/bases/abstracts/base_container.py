@@ -17,9 +17,35 @@ from ragang.core.utils.ansi_styler import ANSIStyler
 
 
 class BaseContainer(metaclass=ABCMeta):
+    """A flow: its modules, the links between them, its metrics and the stored results.
+
+    Attributes:
+        flow_id: Name of the flow.
+        modules: Modules keyed by module ID.
+        starter: The single module that receives the query.
+        metrics: End-to-end metrics, evaluated on the final answer.
+        storage: Flow graph and the state of every query.
+    """
     def __init__(self, flow_id: str, modules: list[BaseModule], e2e_metrics: list[BaseMetric] = None,
                  max_steps: int = 1000, *, module_timeout_seconds: float | None = None,
                  max_concurrency: int = 8):
+        """Validate the flow and connect its modules.
+
+        Args:
+            flow_id: Name of the flow.
+            modules: Modules of the flow. Exactly one must be the starter.
+            e2e_metrics: Metrics for the final answer.
+            max_steps: Maximum number of module executions per query.
+            module_timeout_seconds: Time limit per module execution, or ``None`` for no limit.
+            max_concurrency: Number of queries of a batch that run at the same time.
+
+        Raises:
+            ValueError: If a limit is out of range.
+            InvalidModuleIdException: If a module ID has unsupported characters.
+            DuplicateModuleIdException: If two modules share an ID.
+            MultipleStarterModuleException: If more than one module is a starter.
+            RagangStructureException: If no module is a starter.
+        """
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps <= 0:
             raise ValueError("max_steps must be a positive integer")
         if module_timeout_seconds is not None and (
@@ -47,15 +73,18 @@ class BaseContainer(metaclass=ABCMeta):
         self.__set_directions()
 
     def get_module_by_id(self, m_id: str) -> BaseModule:
+        """Return the module with this ID."""
         return self.modules[m_id]
 
     async def save_state(self, q_id: str, state: State) -> None:
+        """Store the final state of a query. Concurrent queries are serialized."""
         @use_async_lock(self._storage_state_lock)
         async def run():
             self.storage.set_result(q_id, state)
         await run()
 
     def get_result(self, q_id: str) -> State:
+        """Return the stored state of a query."""
         return self.storage.get_result(q_id)
 
     def __validate_module_id(self, modules: list[BaseModule]) -> list[BaseModule]:
@@ -64,9 +93,6 @@ class BaseContainer(metaclass=ABCMeta):
             if re.fullmatch(r'^[A-Za-z0-9_]+$', module.module_id) is None:  # only allows alphabet, number, underscore
                 raise InvalidModuleIdException(module.module_id,
                                                "Only combination of alphabets, numbers, and underscores are allowed.")
-            # if module.module_id in ['gen']:
-            #     raise InvalidModuleIdException(module.module_id,
-            #                                    "'gen' is reserved. Use the other one instead.")
             ids.append(module.module_id)
         u_ids: set[str] = set(ids)
 
@@ -100,6 +126,7 @@ class BaseContainer(metaclass=ABCMeta):
                 self.modules[link[0]].direction.add_direction(link)
 
     def print_eval(self):
+        """Print answers, module metrics and end-to-end metrics of every stored query."""
         print(ANSIStyler.style(f"[{self.flow_id}]", font_style='bold', fore_color='light-magenta'))  # flow name
         for query_idx, state in enumerate(self.storage.results.values(), start=1):
             tot_x_time: float = 0  # ms
@@ -119,7 +146,7 @@ class BaseContainer(metaclass=ABCMeta):
                                                fore_color='yellow'))
                     tot_x_time += x_time
 
-            print(ANSIStyler.style(f"E2E Performances:", font_style='bold', fore_color='light-blue'))
+            print(ANSIStyler.style("E2E Performances:", font_style='bold', fore_color='light-blue'))
             for perf in state.performances or []:
                 print(ANSIStyler.style(f"\t{perf} ({tot_x_time:.4f}ms)", font_style='bold',
                                        fore_color='light-yellow'))

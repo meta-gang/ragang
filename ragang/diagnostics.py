@@ -139,6 +139,14 @@ def _final_selective_votes(payload, votes, e2e):
 
 
 def diagnose_state(state: Any) -> dict:
+    """Derive observations and possible causes from a query's results.
+
+    Args:
+        state: A ``State`` or its serialized form.
+
+    Returns:
+        The JSON-ready diagnosis.
+    """
     payload = _serialized(state)
     observations = []
     inferences = []

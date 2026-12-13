@@ -10,6 +10,22 @@ from ragang.toolkits.sample import saved_inputs
 
 
 def evaluate_run(root, flow_id, history_key, selection):
+    """Score the saved answers of a run with the current selection.
+
+    The source run is left unchanged and the results become a new run.
+
+    Args:
+        root: Project directory.
+        flow_id: Flow of the run.
+        history_key: History key or run ID of the source run.
+        selection: Metrics and judge to use.
+
+    Returns:
+        The new run ID, the number of requests and the number of newly saved results.
+
+    Raises:
+        ValueError: If no metric is selected or the run is not in the history.
+    """
     if not selection.metrics:
         raise ValueError("Select at least one metric first.")
     path = history_path(flow_id, root)

@@ -1,15 +1,15 @@
 # 생성 자산 목록
 
-2026-12-13 기준으로 `meta-gang/RAG-APP-UI`의 `6b3f4650fe4fc0607164215372b809a4852afe7d`에서 빌드한 파일입니다.
+2026-12-13 기준으로 `meta-gang/ragang-frontend`의 `18ee2067658c03bb72281dcb87cc8d46c033996a`에서 빌드한 파일입니다.
 
-- `ragang/web/593.89bb3886ddb50c83412c.js`
-- `ragang/web/593.89bb3886ddb50c83412c.js.LICENSE.txt`
-- `ragang/web/593.89bb3886ddb50c83412c.js.map`
+- `ragang/web/843.54bdf7878d775662b85a.js`
+- `ragang/web/843.54bdf7878d775662b85a.js.LICENSE.txt`
+- `ragang/web/843.54bdf7878d775662b85a.js.map`
 - `ragang/web/2bc582461caf4e05b51d42787b901205.woff2`
 - `ragang/web/index.html`
 - `ragang/web/licenses/Pretendard-LICENSE.txt`
-- `ragang/web/main.6d98b6843c8d05150656.js`
-- `ragang/web/main.6d98b6843c8d05150656.js.map`
+- `ragang/web/main.34c04b6a0df11c196054.js`
+- `ragang/web/main.34c04b6a0df11c196054.js.map`
 - `ragang/web/main.css`
 - `ragang/web/main.css.map`
 - `ragang/web/service-worker.js`

@@ -9,6 +9,19 @@ from ragang.exceptions.user.structure import RagangStructureException
 
 
 def load_user_containers(proj_root: str):
+    """Import ``containers()`` from the project's ``manager.py``.
+
+    Args:
+        proj_root: Project directory. It is added to ``sys.path``.
+
+    Returns:
+        The ``containers`` function.
+
+    Raises:
+        NoEntryPointException: If ``manager.py`` does not exist.
+        RagangStructureException: If it does not define ``containers()``.
+        RagangLoadError: If importing it fails.
+    """
     root = Path(proj_root).resolve()
     sys.path.insert(0, str(root))
     try:
@@ -19,7 +32,7 @@ def load_user_containers(proj_root: str):
         module = importlib.import_module("manager")  # import user_root/manager.py
 
         if not hasattr(module, "containers"):  # if containers() is not exist in user_root/manager.py
-            raise RagangStructureException(f"manager.py must define a 'containers()' function")
+            raise RagangStructureException("manager.py must define a 'containers()' function")
 
         return module.containers
     except (NoEntryPointException, RagangStructureException):
@@ -29,6 +42,18 @@ def load_user_containers(proj_root: str):
 
 
 def create_engine(root_path: str, flow_id: str) -> FlowEngine:
+    """Create an engine for the flows of a project.
+
+    Args:
+        root_path: Project directory.
+        flow_id: Flow to load, or ``None`` for all.
+
+    Returns:
+        The engine.
+
+    Raises:
+        InvalidFlowIdException: If the flow does not exist.
+    """
     load_containers = load_user_containers(root_path)  # load entrypoint
     containers = load_containers()
     target_containers = []

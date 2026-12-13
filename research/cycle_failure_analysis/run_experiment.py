@@ -89,13 +89,13 @@ def run_experiment():
     qid1 = next(iter(res1["converging_flow"]))
     state1 = engine1.get_result("converging_flow", qid1)
 
-    print(f"Status: COMPLETED (Success)")
+    print("Status: COMPLETED (Success)")
     print(f"Generated Answer: {state1.gen}")
     print(f"Total Steps Executed: {state1.execution_summary['total_executions']}")
     print(f"Module Revisits: {state1.execution_summary['module_revisits']}")
     print(f"Repeated Modules: {state1.execution_summary['repeated_modules']}")
     print(f"Termination Reason: {state1.execution_summary['termination_reason']}")
-    print(f"Observed Diagnostics:")
+    print("Observed Diagnostics:")
     for obs in state1.diagnosis["observations"]:
         print(f"  - Code: {obs['code']}, Stage: {obs['stage']}, Module: {obs.get('module')}")
 
@@ -114,15 +114,15 @@ def run_experiment():
     qid2 = next(iter(container2.storage.results.keys()))
     state2 = container2.storage.results[qid2]
 
-    print(f"Status: TERMINATED (max_steps limit enforced)")
+    print("Status: TERMINATED (max_steps limit enforced)")
     print(f"Total Steps Executed: {state2.execution_summary['total_executions']}")
     print(f"Terminated Flag: {state2.execution_summary['terminated']}")
     print(f"Termination Reason: {state2.execution_summary['termination_reason']}")
-    print(f"Execution Trace Step Summary:")
+    print("Execution Trace Step Summary:")
     for step in state2.execution_trace:
         print(f"  - [{step['execution_id']}] module: {step['module_id']}, index: {step['execution_index']}, revisit: {step['revisit_count']}, parents: {step['parent_execution_ids']}")
 
-    print(f"Observations Recorded in Diagnosis:")
+    print("Observations Recorded in Diagnosis:")
     for obs in state2.diagnosis["observations"]:
         print(f"  - Code: {obs['code']}, Stage: {obs.get('stage')}, Message: {obs.get('message')}")
 

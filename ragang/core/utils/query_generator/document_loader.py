@@ -1,3 +1,5 @@
+"""PDF loading and sentence-window chunking."""
+
 import pymupdf as fitz
 import os
 import logging
@@ -9,9 +11,15 @@ from ragang.core.utils.query_generator.models import Chunk
 
 
 def _worker_pdfReader(doc_path: Path) -> List[str]:
-    """
-    [워커] 단일 PDF 파일의 경로(Path 객체)를 받아, 페이지별 텍스트 리스트를 반환합니다.
-    (Process-safe하게 만들기 위해 클래스 밖으로 분리)
+    """Read the text of every page of one PDF.
+
+    Lives outside the class so that a process pool can pickle it.
+
+    Args:
+        doc_path: Path to the PDF file.
+
+    Returns:
+        One string per page. Pages read before an error are kept, and the error is logged.
     """
     logger = logging.getLogger("_worker_pdfReader")
     pages_text: List[str] = []
@@ -29,6 +37,17 @@ def _worker_process_document(doc_info: Tuple[int, Path],
                              size: int,
                              overlap: int
                              ) -> Optional[Tuple[int, List[Chunk], Dict]]:
+    """Split one PDF into overlapping sentence windows.
+
+    Args:
+        doc_info: Document index and path.
+        size: Number of sentences per chunk.
+        overlap: Number of sentences shared by consecutive chunks.
+
+    Returns:
+        The document index, its chunks and a ``page -> paragraph -> sentence`` lookup, or ``None``
+        when no text was extracted or processing failed. Chunk indices are still ``-1``.
+    """
     logger = logging.getLogger(f"_worker_doc_{doc_info[0]}")
     doc_idx, doc_path = doc_info
     doc_name = doc_path.name
@@ -58,11 +77,11 @@ def _worker_process_document(doc_info: Tuple[int, Path],
 
                 sentences = [s.strip() for s in para_text.split('. ') if s.strip()]
 
-                # 문장 분리 결과가 없으면, 문단 전체를 하나의 문장으로 취급
+                # Without a sentence boundary, treat the whole paragraph as one sentence.
                 if not sentences:
-                    if para_text.strip():  # 문단에 내용이 있을 경우에만
+                    if para_text.strip():  # only when the paragraph has content
                         sentences = [para_text.strip()]
-                    else:  # 내용 없는 문단이면 건너뜀
+                    else:  # skip an empty paragraph
                         continue
 
                 if not sentences:
@@ -93,33 +112,33 @@ def _worker_process_document(doc_info: Tuple[int, Path],
         return None
 
 
-# -------------------------------------------------
-# 2. DocumentProcessor 클래스
-# -------------------------------------------------
 class DocumentProcessor:
-    """
-    파일 시스템에서 원시 PDF 문서를 읽어,
-    프로그램이 사용할 수 있는 list[Chunk]와 lookup_index로 변환(전처리)합니다.
-    """
+    """Read PDF files and turn them into chunks and a lookup index."""
 
     def __init__(self):
-        """
-        DocumentProcessor를 초기화하고 로거를 설정합니다.
-        """
+        """Set up the logger."""
         self.logger = logging.getLogger(self.__class__.__name__)
         if not self.logger.hasHandlers():
             logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
         self.logger.info("DocumentProcessor가 초기화되었습니다.")
 
-    # -------------------------------------------------
-    # 2. Public Method
-    # -------------------------------------------------
     def chunker(self, text_addr: str, size: int, overlap: int, max_workers: Optional[int] = None) -> Tuple[
         List[Chunk], Dict]:
-        """
-        설명: 문서들이 있는 디렉토리 주소를 받아, 모든 문서를 청크 단위로 나눕니다.
-              (pathlib 및 ProcessPoolExecutor 병렬 처리 적용됨)
+        """Chunk every PDF in a directory, one process per document.
+
+        Args:
+            text_addr: Directory that holds the PDF files.
+            size: Number of sentences per chunk.
+            overlap: Number of sentences shared by consecutive chunks.
+            max_workers: Number of processes. ``None`` uses the CPU count.
+
+        Returns:
+            The chunks with global indices, and a ``document -> page -> paragraph -> sentence`` lookup.
+            Both are empty when the directory is missing or holds no PDF.
+
+        Raises:
+            ValueError: If ``overlap`` is not smaller than ``size``.
         """
 
         if overlap >= size:
@@ -166,7 +185,7 @@ class DocumentProcessor:
                     doc_info = futures[future]
                     self.logger.error(f"'{doc_info[1].name}' (Doc_ID: {doc_info[0]})를 처리하는 프로세스에서 예외 발생: {e}")
 
-        results.sort(key=lambda x: x[0])  # doc_idx 기준 정렬
+        results.sort(key=lambda x: x[0])  # order by doc_idx
 
         self.logger.info("모든 프로세스 작업 완료. 결과 취합 중...")
 

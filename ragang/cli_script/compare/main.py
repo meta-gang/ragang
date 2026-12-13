@@ -101,6 +101,14 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
 
 
 def run(args: Namespace):
+    """Run ``ragang compare``: compare two saved runs.
+
+    Returns:
+        The comparison report that was printed.
+
+    Raises:
+        ValueError: If the runs cannot be found or only one was named.
+    """
     history = get_history(args.flow_id)
     baseline_run, candidate_run = _select_runs(history, args.baseline, args.candidate)
     report = compare_runs(history[baseline_run], history[candidate_run])

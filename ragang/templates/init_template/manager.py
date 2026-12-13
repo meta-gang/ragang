@@ -16,6 +16,7 @@ from settings import API_KEY
 
 
 def containers() -> list[BaseContainer]:
+    """Build the sample flow: starter, retrieval and generation."""
     adapters: dict = load(API_KEY)
 
     db_adapter = adapters['vec']

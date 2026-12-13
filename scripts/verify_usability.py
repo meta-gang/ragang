@@ -171,7 +171,7 @@ def positive_timeout(value: str) -> float:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="유료 API·Milvus 없이 개발자용 사용자 과제 회귀 검증을 실행합니다.")
-    parser.add_argument("--ui-path", type=Path, default=ROOT.parent / "RAG-APP-UI", help="별도 UI 소스 저장소(기본: 형제 RAG-APP-UI)")
+    parser.add_argument("--ui-path", type=Path, default=ROOT.parent / "ragang-frontend", help="별도 UI 소스 저장소(기본: 형제 ragang-frontend)")
     parser.add_argument("--checks", nargs="+", choices=("all", *CHECKS), default=["all"], help="실행할 검사. 기본 all은 전체 백엔드·컴파일·UI·타입·빌드")
     parser.add_argument("--timeout", type=positive_timeout, default=180.0, help="각 검사 제한 시간(초, 기본 180)")
     parser.add_argument("--output", type=Path, default=ROOT / "build/validation/usability-results.json", help="비민감 JSON 결과 파일")

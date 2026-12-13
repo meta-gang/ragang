@@ -3,12 +3,11 @@ from argparse import Namespace
 from pathlib import Path
 
 from ragang.core.utils.ansi_styler import ANSIStyler
-from ragang.core.utils.cli import load_user_config
 from ragang.core.utils.query_generator.orchestrator import Orchestrator
 
 
 def run(args: Namespace):
-    USER_CONFIG = load_user_config()
+    """Run ``ragang query-gen``: generate test queries from documents."""
     doc_path = args.doc_path
     output_file = Path(os.getcwd()) / 'datas/queries/generated' / args.query_file
 

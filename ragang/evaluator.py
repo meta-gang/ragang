@@ -184,6 +184,14 @@ def evaluator_provenance(metric: Any, *, parameter_binding_version: str | None =
 
 
 def safe_failure(error: BaseException | None = None) -> dict:
+    """Describe an error without secrets or local paths.
+
+    Args:
+        error: Error to describe, or ``None`` when a metric simply produced no score.
+
+    Returns:
+        A failure with ``type`` and ``message``.
+    """
     if error is None:
         return {
             "type": "not_evaluated",
@@ -200,6 +208,7 @@ def safe_failure(error: BaseException | None = None) -> dict:
 
 
 def valid_score_value(value: Any) -> bool:
+    """Return whether a value is a finite real number and not a boolean."""
     if isinstance(value, bool) or not isinstance(value, Real):
         return False
     try:
@@ -274,6 +283,20 @@ def performance_metadata_error(performance: dict) -> str | None:
 
 def attach_evaluator_context(performance: Performance, metric: Any, error: BaseException | None = None,
                              *, parameter_binding_version: str | None = None) -> Performance:
+    """Validate a metric result and attach the provenance of its evaluator.
+
+    Args:
+        performance: Result returned by the metric.
+        metric: Metric that produced it.
+        error: Error raised by the metric, if any.
+        parameter_binding_version: Version of the rule that chose the metric inputs.
+
+    Returns:
+        The validated result.
+
+    Raises:
+        TypeError: If the metric did not return a ``Performance``.
+    """
     if not isinstance(performance, Performance):
         raise TypeError(f"Metric '{metric.__class__.__name__}' must return Performance")
     metadata = {name: getattr(performance, name) for name in (
@@ -307,6 +330,17 @@ def attach_evaluator_context(performance: Performance, metric: Any, error: BaseE
 
 
 def unscored_metric(metric, *, parameter_binding_version, error=None, failure=None):
+    """Create the result of a metric that could not be evaluated.
+
+    Args:
+        metric: Metric that was not evaluated.
+        parameter_binding_version: Version of the rule that chose the metric inputs.
+        error: Error that stopped the metric.
+        failure: Prepared failure, used instead of ``error``.
+
+    Returns:
+        An unscored result with evaluator provenance.
+    """
     if isinstance(metric, ProfileCheck):
         result = Performance(metric=metric.criterion_id, unit="binary", direction="higher",
                              _eval=False, failure=failure)
@@ -320,6 +354,14 @@ def unscored_metric(metric, *, parameter_binding_version, error=None, failure=No
 
 
 def build_run_metadata(container: Any) -> dict:
+    """Describe the configuration of a flow.
+
+    Args:
+        container: Flow to describe.
+
+    Returns:
+        The configuration without secrets, its fingerprint and the framework version.
+    """
     modules = []
     for module in container.modules.values():
         modules.append({

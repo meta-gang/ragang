@@ -31,6 +31,18 @@ def read_queries(path: Path, *, generated: bool = False) -> list[str]:
 
 
 def history_path(flow_id: str, project_root: Path | None = None) -> Path:
+    """Return the history file of a flow.
+
+    Args:
+        flow_id: Flow name, which becomes the file name.
+        project_root: Project directory. Defaults to the working directory.
+
+    Returns:
+        Path to the JSON history. The file may not exist.
+
+    Raises:
+        ValueError: If the flow name is not a safe file name.
+    """
     if (not isinstance(flow_id, str) or not flow_id.strip() or flow_id in {'.', '..'}
             or any(character in '/\\\x00' or ord(character) < 32 for character in flow_id)):
         raise ValueError("History flow_id must be a safe file name without path separators")
@@ -38,6 +50,7 @@ def history_path(flow_id: str, project_root: Path | None = None) -> Path:
 
 
 def history_revision(path: Path):
+    """Return a value that changes whenever the file does, or ``None`` when it is missing."""
     try:
         info = path.stat()
     except FileNotFoundError:
@@ -88,6 +101,18 @@ def update_history(flow_id: str, ts: float, results: list[State], *, project_roo
 
     The timestamp prefix preserves chronological ordering and legacy histories.
     A run UUID prevents independent executions in the same second from merging.
+
+    Args:
+        flow_id: Flow that produced the results.
+        ts: Time of the run in epoch seconds.
+        results: States to save.
+        project_root: Project directory. Defaults to the working directory.
+
+    Returns:
+        The history key of the last saved state, or ``None`` without results.
+
+    Raises:
+        ValueError: If the existing history file is not a mapping. It is left unchanged.
     """
     if not results:
         return None
@@ -133,19 +158,15 @@ def update_history(flow_id: str, ts: float, results: list[State], *, project_roo
 
 
 def get_history(flow_id: str, *, project_root: Path | None = None, include_observations: bool = True):
-    """
-    Returns engine and external evaluation history grouped by run and request.
-    {
-        'ts': {
-            'q_id': State,
-            'q_id2': State,
-            ...
-        },
-        'ts2': {
-            ...
-        },
-        ...
-    }
+    """Read engine and external evaluation history grouped by run and request.
+
+    Args:
+        flow_id: Flow to read.
+        project_root: Project directory. Defaults to the working directory.
+        include_observations: Whether to merge the SQLite observation store.
+
+    Returns:
+        ``{run_key: {query_id: state, ...}, ...}``, empty when nothing was saved.
     """
     path = history_path(flow_id, project_root)
     history: dict = dict()
@@ -157,6 +178,14 @@ def get_history(flow_id: str, *, project_root: Path | None = None, include_obser
     return history
 
 def load_user_config():
+    """Import ``settings.py`` from the working directory.
+
+    Returns:
+        The loaded module.
+
+    Raises:
+        NoConfigFileException: If the file does not exist.
+    """
     config_path = Path(os.getcwd()) / 'settings.py'
 
     if not config_path.exists():

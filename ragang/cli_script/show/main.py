@@ -20,6 +20,18 @@ stop_event = threading.Event()
 
 
 def dashboard_handler(web_path: Path, host: str, port: int, session_token: str | None = None, *, history_only=False):
+    """Create the HTTP handler class of the dashboard.
+
+    Args:
+        web_path: Directory with the built dashboard.
+        host: Address the server is bound to.
+        port: Port the server is bound to.
+        session_token: Token handed to the page for its WebSocket connection.
+        history_only: Whether the page only follows saved results.
+
+    Returns:
+        A handler class that accepts local same-origin requests only.
+    """
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(web_path), **kwargs)
@@ -82,6 +94,18 @@ def dashboard_handler(web_path: Path, host: str, port: int, session_token: str |
 
 
 def run_web_cli(host: str, port: int, session_token: str | None = None, on_ready=None, *, history_only=False):
+    """Serve the dashboard files until the server is shut down.
+
+    Args:
+        host: Address to bind.
+        port: Port to bind.
+        session_token: Token handed to the page for its WebSocket connection.
+        on_ready: Called once the server is bound.
+        history_only: Whether the page only follows saved results.
+
+    Raises:
+        HTMLNotFoundException: If the built dashboard is missing.
+    """
     web_path: Path = Path(__file__).parent.parent.parent / 'web'
     if not web_path.exists():
         raise HTMLNotFoundException()
@@ -99,6 +123,12 @@ def run_web_cli(host: str, port: int, session_token: str | None = None, on_ready
 
 
 def run(args: Namespace):
+    """Run ``ragang show``: start the dashboard and its WebSocket server until interrupted.
+
+    Raises:
+        ValueError: If the port is out of range.
+        RuntimeError: If a server does not start.
+    """
     host: str = "127.0.0.1"
     web_port = getattr(args, 'port', 8080)
     if not 1 <= web_port <= 65534:

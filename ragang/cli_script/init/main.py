@@ -8,6 +8,7 @@ from ragang.exceptions.frameworks.cli import TemplateNotFoundException, RagangIn
 
 
 def run(args: Namespace):
+    """Run ``ragang init``: copy the project template. Existing files with the same name are overwritten."""
     target_path: Path = Path(os.getcwd()) / Path(args.path)
     template_path: Path = Path(__file__).parent.parent.parent / 'templates/init_template'
 

@@ -1,9 +1,11 @@
+"""Handle dashboard messages: run queries, evaluate saved runs and serve history."""
+
 import datetime as dt
 import json
 import os
 import time
 import asyncio
-from typing import Dict, Tuple, List
+from typing import Tuple, List
 from pathlib import Path
 
 from ragang.core.utils.cli import get_history, history_path, history_revision, update_history, read_queries, run_started_at
@@ -24,13 +26,25 @@ def _ts_str() -> str:
 
 
 class Runner:
+    """Connect dashboard topics to the engine and the saved history.
+
+    Evaluation requests run one at a time and are tracked by request ID, so that a repeated
+    request reports its status instead of running twice.
+    """
     def __init__(self, handler, engine, flow_id: str, *, history_root: Path | None = None):
+        """Register the topics.
+
+        Args:
+            handler: Socket handler that delivers the messages.
+            engine: Engine to run, or ``None`` for a history-only dashboard.
+            flow_id: Flow shown in the dashboard.
+            history_root: Project directory with the history. Defaults to the working directory.
+        """
         self.handler = handler
         self.engine = engine
         self.flow_id = flow_id
         self.history_root = history_root
         self._history_read_lock = asyncio.Lock()
-        self._query_store: Dict[str, str] = {}
         self._execution_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
         self._requests: dict[str, dict] = {}
@@ -48,7 +62,6 @@ class Runner:
         if engine is None:
             self.topic_map = {"start!": self._start_react, **evaluator_topics}
             return
-        self._install_status_callback()
 
         self.topic_map = {
             **evaluator_topics,
@@ -107,21 +120,8 @@ class Runner:
             result["judge_notice"] = JUDGE_NOTICE
         await self._reply(ws, "evaluator-replay", {"ok": True, **result})
 
-    def _install_status_callback(self):
-        try:
-            cont = self.engine.containers[self.flow_id]
-
-            async def on_status_async(module_id: str, statu: str):
-                await self.handler.broadcast("module-statu", {
-                    "module": module_id,
-                    "statu": statu
-                })
-
-            setattr(cont.storage, "_on_module_status", on_status_async)
-        except KeyError:
-            print(f"[Runner] Warning: Flow ID '{self.flow_id}' not found in engine containers.")
-
     async def setup_handlers(self):
+        """Broadcast the flow graph when an engine is loaded."""
         if self.engine is not None:
             await self._broadcast_container_topology()
 
@@ -263,6 +263,7 @@ class Runner:
         await self._reply_status(ws, record or {'request_id': request_id, 'status': 'unknown'})
 
     async def shutdown(self):
+        """Reject new requests, cancel the running ones and report them as failed."""
         self._closing = True
         async with self._request_lock:
             tasks = list(self._request_tasks)
@@ -279,6 +280,12 @@ class Runner:
                 await self._reply_status(record.pop('_ws', None), record)
 
     async def dispatch(self, msg: dict, ws):
+        """Run the handler registered for a message. Unknown topics are ignored.
+
+        Args:
+            msg: Message with a ``topic`` field.
+            ws: Connection that sent it, or ``None``.
+        """
         if not isinstance(msg, dict) or not isinstance(msg.get('topic'), str):
             return
         topic = msg['topic']
@@ -302,10 +309,6 @@ class Runner:
                 await self.handler.broadcast('error', payload)
             else:
                 await self._reply(ws, 'error', payload)
-
-    # ------------------------------------------------------------------
-    # [Helper Methods]
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _resolve_query_file(base_dir: Path, file_name: str, suffix: str) -> Path:
@@ -417,10 +420,6 @@ class Runner:
         if context is not None:
             context.preparation_sent = True
 
-    # ------------------------------------------------------------------
-    # [Handlers]
-    # ------------------------------------------------------------------
-
     async def _on_run_rag_file_query(self, msg: dict, ws):
         QUERY_DIR = Path(os.getcwd()) / 'datas/queries/custom'
         settings = msg.get("settings") or {}
@@ -498,6 +497,7 @@ class Runner:
                 await self.handler.broadcast("error", {"module": "history", "message": "Could not read saved history."})
 
     async def follow_history(self):
+        """Broadcast the saved history whenever its files change."""
         path = history_path(self.flow_id, self.history_root)
         previous = object()
         while True:

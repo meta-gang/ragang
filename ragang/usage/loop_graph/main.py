@@ -16,15 +16,3 @@ rag = RAGContainer(
 )
 
 engine: FlowEngine = FlowEngine([rag])
-
-# answer = engine.invoke('Hello, Ragang')
-# print(f'Answer: {answer}')
-# engine.print_eval()
-
-# engine.invoke_batch([
-#     'Hello, Ragang',
-#     'Hello, Starbucks',
-#     'Hello, SKKU',
-#     'Hello, Metabuild'
-# ])
-# engine.print_eval()
