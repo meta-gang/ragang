@@ -90,11 +90,11 @@ WebSocket 서버에 인증이 없는 상태에서 파일 접근과 외부 노출
 | 4 | 중복 module_id 메시지가 항상 공집합 | `core/bases/abstracts/base_container.py:50-52` | `u_ids.difference(set(ids))`는 정의상 공집합이다. 탐지는 되나 어느 id가 중복인지 알 수 없다 |
 | 5 | 데드 코드 | `core/network/runner.py:37-49` | `cont.storage._on_module_status`를 설정하나 호출부가 없다. 상태 전송은 `SocketSender`가 별도 수행한다 |
 | 6 | WS 토픽·필드 오타 | `core/network/socket_sender.py:9-12` | `module-statu`, `statu`가 프로토콜에 고정되어 있다 |
-| 7 | 문자열 리터럴 콤마 누락 | `core/utils/query_generator/scenario_generator.py:56-57` | 암묵적 결합으로 `"비이성적인기만적인"` 단일 항목이 생성된다 |
+| 7 | 문자열 리터럴 콤마 누락 | `core/utils/query_generator/scenario_generator.py:56-57` | 암묵적 결합으로 `"비이성적인기만적인"` 단일 항목이 생성된다. **해결.** 콤마를 넣고 회귀 테스트(`tests/test_scenario_traits.py`)를 추가했다 |
 | 8 | `Orchestrator`의 provider 하드코딩 | `core/utils/query_generator/orchestrator.py:39` | `GeminiAdapter`가 고정되어 `query-gen`을 다른 provider로 실행할 수 없다 |
 | 9 | `load_user_config()` 중복 호출 | orchestrator, query_generator, content_analyzer | `settings.py`가 매번 재실행된다 |
 | 10 | 루프 내 `asyncio.run()` 호출 | `core/utils/query_generator/content_analyzer.py:105`, `:116` | 문서당 2회 이벤트 루프를 생성·파괴한다. 실행 중인 루프 내에서는 호출이 불가능하다 |
-| 11 | 예제 코드가 배포 휠에 포함 | `pyproject.toml` | `ragang.usage.*` 13개 패키지가 설치본에 포함된다 |
+| 11 | 예제 코드가 배포 휠에 포함 | `pyproject.toml` | `ragang.usage.*` 13개 패키지가 설치본에 포함된다. **해결.** 예제 폴더 `ragang/usage/`를 삭제했다 |
 | 12 | 루트 README가 템플릿용 문서 | `README.md` | 패키지 소개, 설치법, API 레퍼런스 없이 PyPI 랜딩 페이지로 노출된다 |
 | 13 | 프론트엔드 소스 부재 | `web/` | 빌드 산출물만 커밋되어 있고 `ws://127.0.0.1:8081`이 하드코딩되어 포트 변경이 불가능하다 |
 | 14 | docker-compose 볼륨 주석 처리 | `templates/init_template/config/docker-compose.yml` | 컨테이너 제거 시 인덱스가 소실된다. `version: '3.5'`는 폐기된 키다 |

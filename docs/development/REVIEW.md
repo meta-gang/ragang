@@ -14,7 +14,7 @@
 
 `pyproject.toml`의 설명은 **"Retrieval Augmented Generation Assessing tool with No Gold"** — 즉 **정답 레이블(ground truth) 없이 RAG 파이프라인을 평가하는 도구**다. 코드에서 읽히는 설계 의도는 다음 네 가지다.
 
-1. **그래프로 선언하는 RAG 파이프라인** — `Linker`로 모듈 간 의존을 잇고, 선형/분기/병합/루프 그래프를 모두 표현 ([usage/](ragang/usage/)에 4가지 예제)
+1. **그래프로 선언하는 RAG 파이프라인** — `Linker`로 모듈 간 의존을 잇고, 선형/분기/병합/루프 그래프를 모두 표현 (검토 당시 `ragang/usage/`에 4가지 예제, 이후 삭제)
 2. **2계층 평가** — 모듈 단위 메트릭(`BaseModule.metrics`) + 종단 메트릭(`BaseContainer.e2e_metrics`)
 3. **No-Gold 메트릭 번들** — 임베딩 기하 기반 + LLM-as-judge 기반 빌트인 메트릭 20여 종
 4. **관측 도구** — CLI(`ragang run`) + 웹 대시보드(`ragang show`, WebSocket 실시간 스트리밍) + 히스토리 축적
@@ -994,7 +994,7 @@ LLM-as-judge는 같은 입력에 다른 점수를 낸다. 지금은 1회 호출 
 - [ ] 빌트인 메트릭 전수 스모크 테스트 (0/1/N건 · 에러 응답 · 빈 응답)
 - [ ] 루트 README 재작성
 - [ ] `.gitignore`에 `.DS_Store` 추가, `ragang/web/.DS_Store` 제거
-- [ ] `pyproject.toml`에서 `ragang.usage.*` 배포 제외
+- [x] `pyproject.toml`에서 `ragang.usage.*` 배포 제외 — 예제 폴더 자체를 삭제
 
 ### Phase 1 (1~2개월)
 
