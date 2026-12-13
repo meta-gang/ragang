@@ -13,6 +13,7 @@ from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.abstracts.base_container import BaseContainer
 from ragang.core.bases.datas.packet import Packet
+from ragang.core.bases.isolation import isolated_module, isolated_values
 from ragang.core.bases.datas.state import State
 from ragang.core.bases.datas.status import Status
 from ragang.core.network.socket_sender import SocketSender
@@ -225,10 +226,10 @@ class FlowEngine:
                            params: dict[str, Any], parent_execution_ids: list[str] | None = None,
                            execution_id: str | None = None) -> Packet:
         # for coroutine-safe module access; allocated here, deallocated after this method returns
-        module: BaseModule = copy.deepcopy(module)
+        module: BaseModule = isolated_module(module)
         # Modules own their inputs. In-place user transformations must not mutate
         # upstream packets or inputs already queued for a different branch.
-        params = copy.deepcopy(params)
+        params = isolated_values(params, module.module_id, "input")
 
         # lazy injection - state obj
         module.lazy_state = state
@@ -250,7 +251,7 @@ class FlowEngine:
 
         # Freeze the returned value before metric evaluation or downstream work.
         # User adapters may reuse mutable buffers between their own calls.
-        output = copy.deepcopy(output)
+        output = isolated_values(output, module.module_id, "output")
 
         # validate output
         formed_output: dict[str, dict[str, Any]] = self.__validate_output(cont, module, output)
