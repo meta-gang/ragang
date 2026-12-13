@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const test = require('node:test');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
-const { StaticRouter } = require('react-router-dom/server');
+const { StaticRouter } = require('react-router-dom');
 const { ServerStyleSheet } = require('styled-components');
 const { loadTS } = require('./load-ts.cjs');
 

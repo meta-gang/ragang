@@ -222,7 +222,7 @@ test('a legacy unevaluated record without a failure message does not imply a num
 });
 
 test('empty dashboard provides working next-action routes using the same workspace names', () => {
-  const { StaticRouter } = require('react-router-dom/server');
+  const { StaticRouter } = require('react-router-dom');
   const { DashboardEmptyState } = loadTS('src/pages/Dashboard/DashboardEmptyState.tsx');
   const html = renderToStaticMarkup(
     React.createElement(
