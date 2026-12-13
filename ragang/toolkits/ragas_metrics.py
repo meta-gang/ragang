@@ -2,10 +2,15 @@
 
 from collections import Counter
 
+from ragas import _analytics
 from ragas.llms.base import InstructorBaseRagasLLM
 
 from ragang.metrics.builtin._validation import parse_judge_json
 from ragang.toolkits.scoring import invalid_output, text_present
+
+
+# Ragas caches its opt-out check; clear it in case Ragas was imported before RAGANG set it.
+_analytics.do_not_track.cache_clear()
 
 
 class StructuredJudge(InstructorBaseRagasLLM):
