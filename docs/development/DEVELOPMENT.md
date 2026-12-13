@@ -1,9 +1,9 @@
 # Development guide
 
-## 저장소 역할
+## 저장소 구성
 
-- Backend/core repository: `ragang` package, CLI, history/WebSocket server, test, bundled web asset
-- Frontend source repository: `ragang-frontend` React/TypeScript source
+- `ragang/`: Python package, CLI, history/WebSocket server, bundled web asset
+- `frontend/`: React/TypeScript dashboard source. Python package에는 포함하지 않음
 - `ragang/web/`: frontend source가 아니라 검증된 production build의 배포 사본
 
 구조 설명은 [architecture overview](../architecture/overview.md), 평가 의미론은
@@ -21,7 +21,7 @@ python3.13 -m venv .venv
 Node dependency는 frontend lockfile을 기준으로 설치합니다.
 
 ```bash
-cd ../ragang-frontend
+cd frontend
 npm ci
 ```
 
@@ -30,7 +30,7 @@ npm ci
 1. 재현 가능한 failing test 또는 명확한 계약 위반을 기록합니다.
 2. Public/legacy serialization, valid zero, not-evaluated 의미론을 유지합니다.
 3. Core 변경은 focused test 후 전체 backend suite를 실행합니다.
-4. UI 변경은 source repository에서만 하고 test/typecheck/build를 모두 실행합니다.
+4. UI 변경은 `frontend/`에서만 하고 test/typecheck/build를 모두 실행합니다.
 5. Generated bundle은 [RELEASE.md](RELEASE.md) 절차로만 backend에 설치합니다.
 6. `git status`, `git diff --check`, branch/upstream divergence를 확인합니다.
 
@@ -44,7 +44,7 @@ Backend:
 git diff --check
 ```
 
-Frontend:
+Frontend (`frontend/`에서 실행):
 
 ```bash
 npm test
@@ -59,7 +59,7 @@ judge parsing, graph cycle은 deterministic fake로 검증합니다.
 백엔드·UI 검증을 함께 실행하고 결과를 JSON으로 남기려면 저장소 루트에서 실행합니다.
 
 ```bash
-.venv/bin/python scripts/verify_usability.py --ui-path ../ragang-frontend
+.venv/bin/python scripts/verify_usability.py
 ```
 
 범위 선택·실패 해석·실제 사용성 과제는 [검증팩 안내](../validation/USABILITY_TASKS.md),

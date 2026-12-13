@@ -207,9 +207,10 @@ rendered-browser 상태는 `NOT EVALUATED`다.
 
 # 프런트엔드 소스 검증
 
-별도 `ragang-frontend` 저장소에서 다음을 실행한다.
+저장소 루트에서 다음을 실행한다.
 
 ```bash
+cd frontend
 npm ci
 npm test
 npm run typecheck

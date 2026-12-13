@@ -46,6 +46,6 @@ adapter 구현과 공개 model 이름만 남기며 content/credential은 제외�
 
 ## Frontend 경계
 
-`ragang-frontend`가 source of truth이고 `ragang/web/`은 production artifact입니다. Dashboard는
+`frontend/`가 source of truth이고 `ragang/web/`은 production artifact입니다. Dashboard는
 모든 module repetition, evaluator health, raw unit, observation/inference, graph trace를
 표시합니다. Metric scale을 자동 percent로 변환하거나 이질 score를 평균하지 않습니다.

@@ -2,9 +2,9 @@
 
 ## Role and architecture
 
-This repository is the source of truth for the RAGANG React dashboard. The
-production build may be bundled into `ragang/web/` in the separate backend
-repository, but generated bundles are never edited directly.
+This folder is the source of truth for the RAGANG React dashboard. The verified
+production build is installed into `ragang/web/` of this repository, but
+generated bundles are never edited directly. Run the commands below in `frontend/`.
 
 - `src/apis/socket.ts` owns the browser WebSocket client and topic contract.
 - `src/globals/recoil/` owns shared dashboard, loading, and live-test state.
@@ -39,7 +39,7 @@ them.
   configurable without serializing unrelated environment variables into the
   browser bundle.
 - Keep topic names and payload fields aligned with `ragang/core/network/`.
-  Contract changes require tests on both repositories.
+  Contract changes require tests on both sides.
 - Preserve explicit not-evaluated and error states. Do not coerce missing,
   failed, or non-finite metric results to a successful numeric score.
 - Keep observed metric evidence distinct from any inferred diagnosis.
@@ -53,10 +53,9 @@ them.
 
 ## Generated asset policy
 
-- Do not commit or hand-edit `dist/` or the backend's `ragang/web/` files as
-  source changes.
+- Do not commit `dist/`, and do not hand-edit it or the files in `ragang/web/`.
 - A production build must be reproducible from a clean checkout and committed
-  lockfile before it is installed in the backend repository.
+  lockfile before it is installed in `ragang/web/`.
 - Install a build as a complete set: HTML, hashed JS/CSS, fonts, source maps,
   service worker, and workbox runtime. Do not retain orphaned hashed assets.
 - Verify that `index.html` and the service-worker precache manifest reference

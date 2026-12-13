@@ -14,20 +14,21 @@ RAGANG 백엔드의 실제 WebSocket 데이터와 저장 이력을 표시합니�
 ## 개발·검증
 
 ```bash
+cd frontend
 npm ci
 npm test
 npm run typecheck
 npm run build
 ```
 
-실제 실행에는 별도 `meta-gang/ragang` 프로젝트에서 `ragang show -F <흐름 이름>`을 사용합니다.
+실제 실행에는 이 저장소의 Python 패키지에서 `ragang show -F <흐름 이름>`을 사용합니다.
 기본 연결은 로컬 HTTP 8080·WebSocket 8081입니다. 세션 인증은 백엔드가 실행별로 제공합니다.
 개발 서버는 `npm run dev`로 시작할 수 있지만 실제 데이터·인증을 확인할 때는 백엔드에서
 빌드한 화면을 제공해 검증하세요.
 
 `dist/`는 생성 산출물입니다. 검증 후 소스를 먼저 커밋하고 같은 커밋에서 연속 빌드한 전체
-파일 목록과 해시를 비교한 뒤 백엔드의 `ragang/web/`에 함께 설치합니다. 백엔드 문서에는
-정확한 UI 소스 SHA를 기록합니다. 생성된 JS·CSS·서비스워커는 직접 수정하지 않습니다.
+파일 목록과 해시를 비교한 뒤 `ragang/web/`에 함께 설치합니다. 정확한 UI 소스 SHA는
+[빌드 이력](../docs/development/FRONTEND_PROVENANCE.md)에 기록합니다. 생성된 JS·CSS·서비스워커는 직접 수정하지 않습니다.
 
 ## 한글 글꼴
 
