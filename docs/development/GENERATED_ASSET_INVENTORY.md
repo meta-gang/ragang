@@ -8,8 +8,8 @@
 - `ragang/web/2bc582461caf4e05b51d42787b901205.woff2`
 - `ragang/web/index.html`
 - `ragang/web/licenses/Pretendard-LICENSE.txt`
-- `ragang/web/main.c0b061b503ec5bfa93f5.js`
-- `ragang/web/main.c0b061b503ec5bfa93f5.js.map`
+- `ragang/web/main.fd5078068a02cd240216.js`
+- `ragang/web/main.fd5078068a02cd240216.js.map`
 - `ragang/web/main.css`
 - `ragang/web/main.css.map`
 - `ragang/web/service-worker.js`
