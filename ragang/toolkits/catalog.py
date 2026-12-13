@@ -80,6 +80,10 @@ def catalog():
 # Download sizes measured with `pip download` on Linux x86_64, Python 3.13 (2026-12-13), beyond the
 # 0.18 GB that `pip install ragang` already downloads. Installed size on disk is larger.
 INSTALL_OPTIONS = (
+    dict(extra="ko", libraries=("kiwipiepy",), download_gb=0.10,
+         note="Kiwi morphological analysis of Korean for the lexical metrics."),
+    dict(extra="multilingual", libraries=("kiwipiepy", "SudachiPy", "SudachiDict-core", "icu4py"), download_gb=0.19,
+         note="The ko extra plus word segmentation of Japanese, Chinese, Thai, Lao, Khmer and Burmese."),
     dict(extra="ragas", libraries=("ragas",), download_gb=0.11,
          note="Ragas metrics. Ragas usage analytics are turned off by RAGANG."),
     dict(extra="ragchecker", libraries=("ragchecker", "refchecker"), download_gb=3.2,

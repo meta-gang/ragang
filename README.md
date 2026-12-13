@@ -46,6 +46,7 @@ ragang show -F sample_rag
 임베딩 유사도와 거리 지표에는 임베딩 모델이, 문맥 충분성·주장 근거·답변 회피 같은 지표에는 판정 모델이 필요합니다. 모델은 Ollama, OpenAI, Gemini 어댑터로 연결하거나 직접 만든 어댑터를 씁니다.
 
 - **한국어 어휘 분석:** 어휘 지표는 `환불은`과 `환불`을 같은 단어로 셉니다. `ko`를 설치하면 Kiwi 형태소 분석기를 쓰고, 없으면 조사와 어미를 간단한 규칙으로 떼어 냅니다.
+- **여러 언어:** 영어·러시아어·아랍어·힌디어처럼 띄어 쓰는 언어는 추가 설치 없이 단어로 비교합니다. 일본어·중국어·태국어는 `multilingual`을 설치하면 사전으로 단어를 나누고, 없으면 두 글자씩 묶어 비교합니다. [언어별 처리 방법](docs/evaluation/metrics.md#언어별-처리)
 - **업무 기준:** 고객 지원, 금융, 제조 등 업무별 기본 프로필에서 시작해 우리 팀의 통과 기준을 등록합니다. [업무 프로필](docs/evaluation/work-profiles.md)
 - **사용자 지표:** `CustomMetric`을 상속해 직접 만든 지표를 같은 화면에서 봅니다.
 
@@ -145,6 +146,7 @@ python -m pip install -e ".[ragas,ko]"
 | 이름 | 추가되는 기능 | 추가 다운로드 |
 | --- | --- | --- |
 | `ko` | Kiwi 한국어 형태소 분석 | 약 0.10 GB |
+| `multilingual` | `ko`에 일본어(SudachiPy), 중국어·태국어·라오어·크메르어·버마어(ICU) 단어 분리 추가 | 약 0.19 GB |
 | `ragas` | Ragas 지표. Ragas의 사용 통계 전송은 꺼져 있습니다. | 약 0.11 GB |
 | `ragchecker` | RAGChecker 지표. PyTorch와 NVIDIA CUDA 라이브러리를 포함합니다. | 약 3.2 GB |
 | `api` | Anthropic 판정 모델용 SDK | 0.01 GB 미만 |

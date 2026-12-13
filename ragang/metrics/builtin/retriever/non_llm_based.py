@@ -60,7 +60,7 @@ class _LexicalMetric(BaseBuiltinMetric):
     part of the evaluator provenance and fingerprint.
     """
 
-    metric_version = "2"
+    metric_version = "3"
 
     def __init__(self, param_src: list[str], llm_adapter: BaseLLMAdapter = None,
                  embedding_adapter: BaseEmbeddingAdapter = None, tokenizer: str = "auto",
@@ -85,6 +85,18 @@ class _LexicalMetric(BaseBuiltinMetric):
     def result_direction(self):
         return "higher" if self.result_metric_version else None
 
+    def _scope(self, query, ret_docs):
+        """Analyze the query and describe the analysis.
+
+        Returns:
+            The language decisions for these texts, the query terms and the scope of the result.
+        """
+        context = self._analyzer.context([query, *ret_docs])
+        terms = self._analyzer.terms(query, context)
+        return context, terms, {"lexical_analyzer": self.lexical_analyzer,
+                                "lexical_segmenters": list(context.segmenters),
+                                "query_terms": len(terms), "documents_total": len(ret_docs)}
+
     def _no_terms(self, scope):
         return self._result(scope=scope, failure={
             "type": "insufficient_input",
@@ -94,8 +106,8 @@ class _LexicalMetric(BaseBuiltinMetric):
 class KeywordMatchingMetric(_LexicalMetric):
     """Share of document terms that also occur in the query.
 
-    The share is computed per document over its content terms and averaged as a percentage. Since
-    version 2, ``TextAnalyzer`` separates Korean particles and endings and removes stopwords first.
+    The share is computed per document over its content terms and averaged as a percentage.
+    ``TextAnalyzer`` finds the content terms of each language and removes its function words.
     ``tokenizer="whitespace"`` keeps the version 1 calculation.
     """
 
@@ -115,14 +127,12 @@ class KeywordMatchingMetric(_LexicalMetric):
         if not (valid_text(query) and valid_texts(ret_docs)):
             return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
-        query_terms = self._analyzer.terms(query)
-        scope = {"lexical_analyzer": self.lexical_analyzer, "query_terms": len(query_terms),
-                 "documents_total": len(ret_docs)}
+        context, query_terms, scope = self._scope(query, ret_docs)
         if not query_terms:
             return self._no_terms(scope)
         scores = []
         for doc in ret_docs:
-            doc_tokens = self._analyzer.tokens(doc)
+            doc_tokens = self._analyzer.tokens(doc, context)
             if not doc_tokens:
                 continue
             matched_tokens = sum(1 for token in doc_tokens if token in query_terms)
@@ -156,14 +166,12 @@ class JaccardSimilarityMetric(_LexicalMetric):
         if not (valid_text(query) and valid_texts(ret_docs)):
             return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
 
-        query_terms = self._analyzer.terms(query)
-        scope = {"lexical_analyzer": self.lexical_analyzer, "query_terms": len(query_terms),
-                 "documents_total": len(ret_docs)}
+        context, query_terms, scope = self._scope(query, ret_docs)
         if not query_terms:
             return self._no_terms(scope)
         scores = []
         for doc in ret_docs:
-            doc_terms = self._analyzer.terms(doc)
+            doc_terms = self._analyzer.terms(doc, context)
             if not doc_terms:
                 continue
             scores.append(len(query_terms & doc_terms) / len(query_terms | doc_terms))
@@ -190,12 +198,10 @@ class QueryTermCoverageMetric(_LexicalMetric):
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
         if not (valid_text(query) and valid_texts(ret_docs)):
             return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
-        query_terms = self._analyzer.terms(query)
-        scope = {"lexical_analyzer": self.lexical_analyzer, "query_terms": len(query_terms),
-                 "documents_total": len(ret_docs)}
+        context, query_terms, scope = self._scope(query, ret_docs)
         if not query_terms:
             return self._no_terms(scope)
-        doc_terms = [self._analyzer.terms(doc) & query_terms for doc in ret_docs]
+        doc_terms = [self._analyzer.terms(doc, context) & query_terms for doc in ret_docs]
         covered = set().union(*doc_terms)
         scope.update({
             "covered_terms": len(covered),
@@ -383,8 +389,8 @@ class PrecisionMetric(BaseBuiltinMetric):
         if mode == 'token':
             self._analyzer = TextAnalyzer(tokenizer, stopwords=stopwords, extra_stopwords=extra_stopwords)
             self.lexical_analyzer = self._analyzer.describe()
-            self.metric_version = "1" if self._analyzer.resolved_backend == "whitespace" else "2"
-            if self.metric_version == "2":
+            self.metric_version = "1" if self._analyzer.resolved_backend == "whitespace" else "3"
+            if self.metric_version == "3":
                 self.result_metric_version = self.metric_version
                 self.result_direction = "higher"
         else:
@@ -415,8 +421,9 @@ class PrecisionMetric(BaseBuiltinMetric):
 
         relevant_count = 0
         if self.mode == 'token':
-            retrieved_terms = [self._analyzer.terms(doc) for doc in retrieved]
-            reference_terms = [terms for doc in ground_truth if (terms := self._analyzer.terms(doc))]
+            context = self._analyzer.context([*retrieved, *ground_truth])
+            retrieved_terms = [self._analyzer.terms(doc, context) for doc in retrieved]
+            reference_terms = [terms for doc in ground_truth if (terms := self._analyzer.terms(doc, context))]
             if not reference_terms or not any(retrieved_terms):
                 return self._result(failure={"type": "insufficient_input",
                                              "message": "Token precision needs content terms on both sides."})

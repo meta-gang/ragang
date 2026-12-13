@@ -16,8 +16,8 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 
 | Class | 목적·계산 | 입력 → 출력/방향 | 한계 | 미평가 조건 |
 | --- | --- | --- | --- | --- |
-| `KeywordMatchingMetric` *(v2)* | 문서 내용어 중 query 내용어와 같은 비율을 문서별 계산 후 평균. `TextAnalyzer`로 조사·어미 분리, 불용어 제거 | `query, ret_docs` → `%`, ↑ | 의미/동의어 무시; 분석기 backend에 따라 값이 달라짐 | 문서 없음, 분석 후 query/모든 문서에 내용어 없음 |
-| `JaccardSimilarityMetric` *(v2)* | 각 문서에서 내용어 집합 `|Q∩D| / |Q∪D|` 평균 ×100 | `query, ret_docs` → `%`, ↑ | 순서·빈도·의미 무시 | 문서 없음, 분석 후 내용어 없음 |
+| `KeywordMatchingMetric` *(v3)* | 문서 내용어 중 query 내용어와 같은 비율을 문서별 계산 후 평균. `TextAnalyzer`로 언어별 단어 분리, 불용어 제거 | `query, ret_docs` → `%`, ↑ | 의미/동의어 무시; 분석기 backend에 따라 값이 달라짐 | 문서 없음, 분석 후 query/모든 문서에 내용어 없음 |
+| `JaccardSimilarityMetric` *(v3)* | 각 문서에서 내용어 집합 `|Q∩D| / |Q∪D|` 평균 ×100 | `query, ret_docs` → `%`, ↑ | 순서·빈도·의미 무시 | 문서 없음, 분석 후 내용어 없음 |
 | `QueryTermCoverageMetric` | 검색 결과 전체가 query 내용어를 포함한 비율 `|Q∩(∪D)|/|Q|` ×100. scope에 단일 문서 최대 커버리지 | `query, ret_docs` → `%`, ↑ | 어휘 포함은 관련성·답변 가능성을 보장하지 않음; 고유명사·숫자 누락 진단용 | 문서 없음, 분석 후 query 내용어 없음 |
 | `ContextSufficiencyMetric` *(LLM judge)* | 검색 문맥만으로 확정적 답변이 가능한지 판정(Joren et al., ICLR 2025). 1=충분, 0=불충분 | `query, ret_docs` → `binary`, ↑ | 충분성 ≠ 사실성: 그럴듯한 오도 문맥도 충분으로 판정될 수 있음. 기본 10문서·문서당 4000자 | API 실패, JSON/boolean 외 응답 |
 | `CosineSimilarityMetric` | Query embedding과 각 document embedding cosine 평균 | `query, ret_docs` → `-1 to 1`, ↑ | Embedding model/언어에 민감 | 문서 없음, embedding 실패 |
@@ -104,7 +104,8 @@ failure rate를 반드시 병기하고 reference-free 결과를 ground truth로 
 동일 이름 아래 여러 평가자 조건이 섞이면 그 평균은 `null`입니다.
 
 `delta`는 **대응되는 질문 중 양쪽의 마지막 평가가 모두 유효한 표본**의 차이 평균입니다.
-전체 실행 평균의 단순 차이가 아닙니다. `paired.evaluated`, `paired.coverage`, 양쪽 paired
+전체 실행 평균의 단순 차이가 아닙니다. 비교에서 빠진 질문 수는 `paired.excluded`, 그중 실행별 미평가 수는
+`paired.not_evaluated`에 있습니다. `paired.evaluated`, `paired.coverage`, 양쪽 paired
 mean, `comparison_notes`를 함께 확인해야 합니다. 미평가가 특정 질문군에 몰리면 남은 paired
 표본에도 선택 편향이 있으므로 전체 품질 개선으로 일반화할 수 없습니다.
 
@@ -173,22 +174,40 @@ None이어야 합니다. 메타데이터에는 유한한 JSON 기본형만 허�
 
 주장별 근거 판정에 잘못된 유니코드 문자 또는 무한대가 포함되면 `invalid_judge_output`으로 기록합니다. 사용자 정의 평가기가 이력에 저장할 수 없는 문자열을 점수 이름이나 근거에 넣어도 해당 지표의 측정 실패와 서비스 요청은 함께 저장됩니다.
 
-**어휘 지표 버전 2.** `KeywordMatchingMetric`, `JaccardSimilarityMetric`, token 모드의
-`PrecisionMetric`은 `str.split()` 대신 `ragang.metrics.builtin.text_analysis.TextAnalyzer`를
-사용합니다. 공백 분리에서는 `환불은`과 `환불`이 다른 token이어서 한국어 질의의 일치가
-과소평가되었습니다.
+#### 언어별 처리
+
+`KeywordMatchingMetric`, `JaccardSimilarityMetric`, `QueryTermCoverageMetric`, token 모드의
+`PrecisionMetric`은 `ragang.metrics.builtin.text_analysis.TextAnalyzer`로 단어를 나눕니다(버전 3).
+글자의 종류마다 알맞은 분석기를 쓰므로 한 문서에 여러 언어가 섞여 있어도 됩니다.
+
+| 언어 | 분석기 설치 시 | 설치하지 않았을 때 |
+| --- | --- | --- |
+| 한국어 | Kiwi 내용 형태소(NNG·NNP·NR·XR·VV·VA). `ko` | 조사·어미를 규칙으로 제거 |
+| 일본어 | SudachiPy 짧은 단위, 용언은 기본형. `multilingual` | 두 글자씩 묶음 |
+| 중국어(간체·번체)·태국어·라오어·크메르어·버마어 | ICU 사전 단어 분리. `multilingual` | 두 글자씩 묶음 |
+| 띄어 쓰는 언어(영어·독일어·러시아어·아랍어·히브리어·힌디어·베트남어·그리스어 등) | 추가 패키지 없음 | 유니코드 단어. 결합 문자는 단어에 포함 |
 
 | `tokenizer` | 동작 |
 | --- | --- |
-| `"auto"` (기본) | `kiwipiepy`가 설치되어 있으면 `kiwi`, 아니면 `regex` |
-| `"kiwi"` | Kiwi 형태소 분석 후 내용 형태소(NNG·NNP·NR·SN·SL·SH·XR·VV·VA)만 사용. `pip install "ragang[ko]"` 필요 |
-| `"regex"` | NFKC 정규화·소문자화, 유니코드 단어 추출, 한글 조사·어미 접미사 휴리스틱 제거. 의존성 없음 |
-| `"whitespace"` | 버전 1의 `str.split()` 계산 그대로(불용어 제거 없음) |
+| `"auto"` (기본) | 설치된 분석기를 사용 |
+| `"kiwi"` | `auto`와 같으며 Kiwi가 없으면 오류. `pip install "ragang[ko]"` 필요 |
+| `"regex"` | 패키지가 설치되어 있어도 사용하지 않음 |
+| `"whitespace"` | 버전 1의 `str.split()` 계산 그대로(정규화·불용어 제거 없음) |
 
-- 기본 한국어·영어 불용어를 제거합니다. `stopwords=False`로 끄거나, `stopwords=[...]`로
+- 질문과 문서를 함께 보고 언어를 정합니다. 한자만 있는 질문은 문서에 가나가 있으면 일본어로,
+  없으면 중국어로 나눕니다.
+- 불용어는 본문에서 확인된 언어의 것만 제거합니다. 베트남어 `lý do`의 `do`는 영어 불용어로
+  지워지지 않습니다. 짧은 글이 여러 언어에 똑같이 맞으면 공통된 불용어만 제거하고, 근거가
+  부족하면 제거하지 않습니다. 내장 목록이 없는 언어는 모든 단어를 비교합니다.
+- 한국어와 일본어 용언 외에는 어형을 기본형으로 바꾸지 않습니다. 러시아어 `возврат`와
+  `возврата`는 다른 단어입니다.
+- `미장착`, `비회원`처럼 부정을 뜻하는 접두사는 명사와 함께 한 단어로 셉니다.
+- `1,000`, `3.5` 같은 숫자는 한 단어로 유지합니다. 아랍어·히브리어의 선택적 모음 기호는 무시합니다.
+- 결과의 `scope.lexical_segmenters`에 해당 질문과 문서에 쓰인 분석기가 남습니다.
+- `stopwords=False`로 불용어 제거를 끄거나, `stopwords=[...]`로
   교체하거나, `extra_stopwords=[...]`로 도메인 불용어를 추가할 수 있습니다.
 - 평가자 설정에는 실제 분석기와 불용어 정책이 기록됩니다. 사용자 불용어는 정규화된 집합의
-  해시로 식별하고 Kiwi는 엔진과 모델 패키지 버전도 기록합니다. 어느 하나가 달라져 점수의
+  해시로 식별하고 Kiwi·SudachiPy·ICU 패키지와 사전의 버전도 기록합니다. 어느 하나가 달라져 점수의
   의미가 바뀔 수 있으면 배포 비교에서 해당 평가자 쌍을 제외합니다.
 - Keyword Matching과 Jaccard는 질문 또는 모든 문서에서 내용어가 사라지면 미평가입니다.
   token Precision은 비교할 검색 내용어나 기준 문서의 내용어가 전혀 없으면 미평가입니다.

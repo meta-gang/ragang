@@ -22,6 +22,8 @@ class LexicalConfigurationTests(TestCase):
     def test_kiwi_engine_and_model_versions_change_evaluator_identity(self):
         versions = {"kiwipiepy": "0.25.1", "kiwipiepy-model": "0.25.0"}
         with patch("ragang.metrics.builtin.text_analysis.kiwi_available", return_value=True), \
+             patch("ragang.metrics.builtin.text_analysis.sudachi_available", return_value=False), \
+             patch("ragang.metrics.builtin.text_analysis.icu_available", return_value=False), \
              patch("ragang.metrics.builtin.text_analysis.version", side_effect=versions.__getitem__):
             def fingerprint():
                 return evaluator_provenance(JaccardSimilarityMetric([], tokenizer="kiwi"))["fingerprint"]
