@@ -12,13 +12,13 @@
 HTTP·WebSocket 검사는 **loopback 포트를 여는 권한**이 필요하다. 포트를 열 수 없으면
 검사는 실패로 남으며, 통과나 자동 건너뛰기로 바꾸지 않는다.
 
-백엔드 저장소 루트에서 실행한다.
+저장소 루트에서 실행한다.
 
 ```bash
-.venv/bin/python scripts/verify_usability.py --ui-path ../ragang-frontend
+.venv/bin/python scripts/verify_usability.py
 ```
 
-UI가 형제 폴더 `ragang-frontend`에 있으면 `--ui-path`는 생략할 수 있다. 가상환경을 활성화했다면
+UI 소스는 `frontend/`에서 찾으며 다른 위치를 쓸 때만 `--ui-path`를 지정한다. 가상환경을 활성화했다면
 `.venv/bin/python` 대신 `python`을 사용한다. 기본 실행은 백엔드 전체 회귀, Python 컴파일,
 UI 회귀, TypeScript 검사, UI production build다. 빌드는 UI의 `dist/`를 다시 만들며
 `ragang/web/` 설치·패키지 배포·Git 커밋·푸시를 수행하지 않는다.
@@ -99,7 +99,7 @@ npm run build
 
 **자동 근거:** `tests/test_readme_examples.py`, `tests/test_user_workflow_acceptance.py`의
 네트워크 차단 신규 프로젝트 실행, UI의 `dashboard-ui.test.cjs`, `app-shell.test.cjs`,
-`live-workflow.test.cjs`. UI 파일 경로는 별도 `ragang-frontend/tests/` 기준이다.
+`live-workflow.test.cjs`. UI 파일 경로는 `frontend/tests/` 기준이다.
 
 **실사용자 관찰:** 도움 없이 첫 결과까지 도달했는지, 첫 선택에서 어떤 메뉴를 예상했는지,
 막힌 단계·도움 횟수·소요 시간을 기록한다. 자동 검사 통과만으로 직관적이라고 판정하지 않는다.

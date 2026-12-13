@@ -25,10 +25,10 @@ Dirty worktree의 orphan asset은 package에 포함하지 않습니다.
 
 ## Frontend bundle 설치
 
-1. `ragang-frontend` source branch에서 `npm ci`, test, typecheck, build를 통과합니다.
+1. `frontend/`에서 `npm ci`, test, typecheck, build를 통과합니다.
 2. Source 변경을 먼저 commit하여 exact SHA를 확정합니다.
 3. 그 commit에서 production build를 다시 만듭니다.
-4. Build 전체 asset set을 backend `ragang/web/`에 동기화합니다. Minified 파일을 직접
+4. Build 전체 asset set을 `ragang/web/`에 동기화합니다. Minified 파일을 직접
    수정하지 않습니다.
 5. `index.html`, service worker, hashed chunk가 같은 build set인지 확인합니다.
 6. `MANIFEST.in`, `GENERATED_ASSET_INVENTORY.md`, `FRONTEND_PROVENANCE.md`에 exact source

@@ -27,7 +27,7 @@ Backend test suite runs offline without external network dependencies.
 
 ---
 
-## Frontend Dependency Risk Assessment (`ragang-frontend`)
+## Frontend Dependency Risk Assessment (`frontend/`)
 
 ### Audit Summary
 - `npm audit`: 13 package nodes (7 High, 6 Moderate, 0 Critical)

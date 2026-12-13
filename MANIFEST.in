@@ -13,6 +13,7 @@ include tests/__init__.py tests/fakes.py
 graft ragang/templates
 recursive-exclude ragang/templates __pycache__/* *.py[cod]
 recursive-exclude ragang/web *
+prune frontend
 include ragang/web/843.54bdf7878d775662b85a.js
 include ragang/web/843.54bdf7878d775662b85a.js.LICENSE.txt
 include ragang/web/843.54bdf7878d775662b85a.js.map

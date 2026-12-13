@@ -29,8 +29,8 @@ honest evaluation status, or using its diagnosis workflow.
   runtime state.
 - `ragang/templates/init_template/` is copied by `ragang init`; changes to the
   runtime contract usually require matching template updates.
-- `ragang/web/` is generated frontend output. Its source of truth is the
-  separate `ragang-frontend` repository.
+- `frontend/` is the source of truth for the React dashboard and has its own
+  [AGENTS.md](frontend/AGENTS.md). `ragang/web/` is its generated output.
 
 ## Local commands
 
@@ -46,7 +46,7 @@ honest evaluation status, or using its diagnosis workflow.
 - For a byte-reproducible release wheel, set `SOURCE_DATE_EPOCH` to the source
   commit timestamp before building. Keep `MANIFEST.in` synchronized with each
   verified frontend asset set so orphan files in a dirty worktree are never
-  packaged.
+  packaged. `frontend/` sources are never packaged.
 
 Tests must not require live paid APIs or a running Milvus instance unless they
 are explicitly marked as integration tests. Use deterministic fake adapters
@@ -80,9 +80,9 @@ for normal regression coverage.
 
 - Never hand-edit minified JavaScript, CSS, source maps, service workers, or
   hashed assets under `ragang/web/`.
-- Make UI changes in `ragang-frontend`, run its checks and production build, and
+- Make UI changes in `frontend/`, run its checks and production build, and
   replace the bundled asset set as one reviewed build artifact.
-- Record the exact committed `ragang-frontend` source SHA in durable backend
+- Commit the `frontend/` source first and record that exact SHA in durable
   documentation whenever a verified build is installed into `ragang/web/`.
 - `index.html` and the service worker must reference only files present in the
   same build. Remove stale hashed assets when installing a verified build.
