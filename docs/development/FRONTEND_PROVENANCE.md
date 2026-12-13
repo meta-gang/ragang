@@ -1,5 +1,24 @@
 # 대시보드 빌드 이력
 
+## 2026-12-13 판정 모델 선택과 다국어 화면
+
+UI 소스는 `meta-gang/RAG-APP-UI` 커밋 `6b3f4650fe4fc0607164215372b809a4852afe7d`이다. Node 26.10.0과 npm 11.19.1을 사용했다. 커밋에서 새로 풀어 `npm ci`한 폴더에서 두 번, 작업 트리에서 한 번 빌드했고 세 빌드의 파일과 내용이 모두 일치한다. UI 테스트 127개와 타입 검사를 통과했다. 실제 `ragang show` 서버와 Chromium에서 언어 전환, 판정 모델 선택, 시험용 키 입력, 저장된 실행의 재평가를 확인했다. 판정 응답은 로컬 시험 서버가 만들었고 외부 API는 호출하지 않았다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `593.89bb3886ddb50c83412c.js` | `fc96779837091a6c64cf30d4fabeb0828bf2260522ff6f1729369b1c79cfd504` |
+| `593.89bb3886ddb50c83412c.js.LICENSE.txt` | `45f66c349eb99046f368fd455c7823e4e588f47ca18338c95bec8aba27704134` |
+| `593.89bb3886ddb50c83412c.js.map` | `c85382a7b4e27e4562b71d8738997cf8a30d088270f7f6989f49e512c42147d0` |
+| `index.html` | `c73b08b52be3aa6de4e0a4aef727c3d7b8330d1fe8da5f8f63f5cb285f5e912f` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.6d98b6843c8d05150656.js` | `34a53ca4e6aca9fe68419284f30365fe9e401295b3365f5be47ec28d7e81758a` |
+| `main.6d98b6843c8d05150656.js.map` | `5091e9180637ec0381c8fe23c7d47564fd49d4342ee0f958abc453c31aafdd24` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `8d5bb9e4a621c36309878f4dcc3f711f071c7b082da49c70817ea9dadb61497c` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-12 평가 지표 선택과 결과
 
 UI 소스는 `meta-gang/RAG-APP-UI` 커밋 `93b6943ead377e16aeadbd34d78c043687003cfe`이다. Node 26.7.0과 npm 11.19.0을 사용해 작업 트리와 같은 커밋의 깨끗한 아카이브에서 각각 빌드했다. 두 빌드와 Python 패키지 자산의 파일 이름과 SHA-256이 일치한다.
