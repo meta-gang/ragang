@@ -5,6 +5,22 @@ from ragang.core.decorators.serializable import serializable
 
 @serializable
 class State:
+    """Everything recorded while one query ran.
+
+    Attributes:
+        query: User query.
+        q_id: Unique ID of the query.
+        snapshots: Packets per module, in execution order.
+        performances: End-to-end metric results.
+        gen: Final answer, or ``None`` before there is one.
+        run_metadata: Run ID, start time and configuration.
+        diagnosis: Possible causes derived from the results.
+        execution_trace: One event per module execution.
+        evaluator_latency_seconds: Time spent on metrics.
+        total_wall_seconds: Duration of the whole query.
+        evaluation_summary: Counts of evaluated and missing metrics.
+        execution_summary: Counts, latency and the reason for termination.
+    """
     def __init__(self, q_id: str, query: str):
         self.query: str = query
         self.q_id: str = q_id  # any distinguishable id for each query
@@ -29,6 +45,7 @@ class State:
         }
 
     def save_snapshots(self, packet: Packet):
+        """Append a packet and take over its answer when it is final."""
         if self.snapshots.get(packet.src, None) is None:
             self.snapshots[packet.src] = [packet]
         else:
@@ -39,6 +56,7 @@ class State:
             self.gen = packet.data.get('gen', None)
 
     def get_latest_packet(self, mid: str) -> Packet:
+        """Return the newest packet of a module, or ``None``."""
         if (snapshot := self.snapshots.get(mid, None)) is None:
             return None  # no packet
         return snapshot[-1]  # latest packet
@@ -70,12 +88,14 @@ class State:
         return None
 
     def next_execution_identity(self, module_id: str) -> tuple[str, int]:
+        """Return the execution ID and the per-module count of the next execution."""
         execution_index = 1 + sum(
             event.get("module_id") == module_id for event in self.execution_trace
         )
         return f"exec-{len(self.execution_trace) + 1}", execution_index
 
     def latest_execution_id(self, module_id: str) -> str | None:
+        """Return the ID of the newest completed execution of a module, or ``None``."""
         for event in reversed(self.execution_trace):
             if event.get("module_id") == module_id and event.get("status") == "completed":
                 return event.get("execution_id")
@@ -87,6 +107,22 @@ class State:
                          output_keys: list[str], next_modules: list[str],
                          failure: dict | None = None,
                          evaluator_latency_seconds: float = 0.0) -> None:
+        """Append one execution to the trace and refresh the summary.
+
+        Args:
+            execution_id: ID of the execution.
+            module_id: Executed module.
+            execution_index: How often the module has run, starting at 1.
+            parent_execution_ids: Executions that supplied the input.
+            dependency_modules: Declared predecessors.
+            status: ``completed`` or ``failed``.
+            latency_seconds: Execution time without metrics.
+            input_keys: Names of the inputs. Values are not recorded.
+            output_keys: Names of the outputs. Values are not recorded.
+            next_modules: Selected successors.
+            failure: Error type and message of a failed execution.
+            evaluator_latency_seconds: Metric time.
+        """
         event = {
             "execution_id": execution_id,
             "module_id": module_id,
@@ -108,6 +144,12 @@ class State:
 
     def refresh_execution_summary(self, *, terminated: bool | None = None,
                                   termination_reason: str | None = None) -> None:
+        """Recalculate the summary from the trace.
+
+        Args:
+            terminated: Whether the flow stopped without an answer. ``None`` keeps the current value.
+            termination_reason: Why the flow ended. ``None`` keeps the current value.
+        """
         module_counts: dict[str, int] = {}
         for event in self.execution_trace:
             module_id = event.get("module_id")
@@ -146,6 +188,12 @@ class State:
         }
 
     def finalize_execution(self, termination_reason: str, *, success: bool) -> None:
+        """Record how the flow ended.
+
+        Args:
+            termination_reason: Why the flow ended, ``answer`` on success.
+            success: Whether the flow produced an answer.
+        """
         self.refresh_execution_summary(
             terminated=not success,
             termination_reason=termination_reason,

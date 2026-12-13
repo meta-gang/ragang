@@ -8,6 +8,7 @@ from ragang.modules.custom import CustomModule
 
 
 class AcceptorModule(CustomModule):
+    """Pass the user query on to the flow."""
     async def execute(self, query: str):
         return {
             'query': query
@@ -15,6 +16,7 @@ class AcceptorModule(CustomModule):
 
 
 class MyRetrievalModule(RetrievalModule):
+    """Retrieve the three documents closest to the query."""
     def __init__(self, module_id, linker, embedding_adapter, vec_db_adapter, metrics=None):
         super().__init__(module_id, linker, metrics, False)
         self.embedding_adapter = embedding_adapter
@@ -37,6 +39,7 @@ class MyRetrievalModule(RetrievalModule):
 
 
 class MyGenerationModule(GenerationModule):
+    """Answer from the retrieved documents, or quote them when no LLM is configured."""
     def __init__(self, module_id: str, linker: Linker = None, metrics: BaseMetric = None, is_starter: bool = False,
                  llm_adapter: BaseLLMAdapter = None):
         super().__init__(module_id, linker, metrics, is_starter)

@@ -7,6 +7,7 @@ from ragang.core.utils.query_generator.orchestrator import Orchestrator
 
 
 def run(args: Namespace):
+    """Run ``ragang query-gen``: generate test queries from documents."""
     doc_path = args.doc_path
     output_file = Path(os.getcwd()) / 'datas/queries/generated' / args.query_file
 

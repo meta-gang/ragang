@@ -7,6 +7,15 @@ from importlib.metadata import PackageNotFoundError, version
 
 @dataclass(frozen=True)
 class MetricSpec:
+    """One upstream metric offered in the dashboard.
+
+    Attributes:
+        key: ``library.metric`` identifier.
+        name: Display name.
+        inputs: Sample fields the calculation needs.
+        judge: Whether the metric needs an LLM judge.
+        direction: ``higher`` or ``lower`` when one is better, otherwise ``None``.
+    """
     key: str
     name: str
     inputs: tuple[str, ...]
@@ -15,6 +24,7 @@ class MetricSpec:
 
     @property
     def stage(self):
+        """Part of the pipeline the metric describes."""
         if self.key in {"ragas.context_recall", "ragas.id_precision", "ragas.id_recall",
                         "ragchecker.claim_recall", "ragchecker.context_precision"}:
             return "retriever"
@@ -25,6 +35,7 @@ class MetricSpec:
 
     @property
     def library(self):
+        """Name of the library that calculates the metric."""
         return self.key.split(".")[0]
 
 
@@ -53,6 +64,7 @@ METRICS = {spec.key: spec for spec in (
 
 @lru_cache(maxsize=12)
 def package_version(name):
+    """Return the installed version of a package, or ``None``."""
     try:
         return version(name)
     except PackageNotFoundError:
@@ -60,6 +72,7 @@ def package_version(name):
 
 
 def catalog():
+    """Return the JSON-ready catalog with the installation status of each metric."""
     return [dict(key=m.key, name=m.name, inputs=m.inputs, judge=m.judge,
                  library=m.library, installed=package_version(m.library) is not None, extra=m.library) for m in METRICS.values()]
 
@@ -77,6 +90,7 @@ INSTALL_OPTIONS = (
 
 
 def install_options():
+    """Return the optional extras with their install command, size and status."""
     return [dict(extra=o["extra"], command=f'pip install "ragang[{o["extra"]}]"', download_gb=o["download_gb"],
                  installed=all(package_version(name) is not None for name in o["libraries"]), note=o["note"])
             for o in INSTALL_OPTIONS]

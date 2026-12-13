@@ -1,4 +1,5 @@
 class ANSIStyler:
+    """Terminal colors and font styles."""
     FORE_COLORS = {
         "black": 30, "red": 31, "green": 32, "yellow": 33,
         "blue": 34, "magenta": 35, "cyan": 36, "white": 37,
@@ -18,6 +19,17 @@ class ANSIStyler:
 
     @staticmethod
     def style(text: str, fore_color: str = None, back_color: str = None, font_style: str = 'normal'):
+        """Wrap text in ANSI escape codes. Unknown color or style names are ignored.
+
+        Args:
+            text: Text to style.
+            fore_color: Key of ``FORE_COLORS``.
+            back_color: Key of ``BACK_COLORS``.
+            font_style: Key of ``FONT_STYLES``.
+
+        Returns:
+            The styled text.
+        """
         codes = []
         if font_style in ANSIStyler.FONT_STYLES:
             codes.append(str(ANSIStyler.FONT_STYLES[font_style]))

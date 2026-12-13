@@ -1,5 +1,7 @@
+"""Korean prompt templates used to summarize documents and generate test questions."""
+
 # ==============================================================================
-# 1. 문서 요약 프롬프트
+# 1. Document summaries
 # ==============================================================================
 
 prompt_summarize_chunks = '''
@@ -61,10 +63,10 @@ prompt_match_jobs = """
 """
 
 # ==============================================================================
-# 2. 쿼리 생성 공통 템플릿
+# 2. Templates shared by all query types
 # ==============================================================================
 
-# WR (With Reference): 정답(Gold)과 근거 포함
+# WR (with reference): questions with a gold answer and its evidence
 TEMPLATE_WR = '''
 [페르소나]
 {persona}
@@ -99,7 +101,7 @@ TEMPLATE_WR = '''
 ]
 '''
 
-# NR (No Reference): 정답 없이 질문(String)만 생성
+# NR (no reference): questions only, without an answer
 TEMPLATE_NR = '''
 [페르소나]
 {persona}
@@ -131,7 +133,7 @@ TEMPLATE_NR = '''
 '''
 
 # ==============================================================================
-# 3. 쿼리 유형별 지시사항 (Instruction)
+# 3. Instructions per query type
 # ==============================================================================
 
 INST_SIMPLE_SEARCH = '''
@@ -170,10 +172,10 @@ INST_COMPLEX_COND = '''
 '''
 
 # ==============================================================================
-# 4. 최종 프롬프트 조립
+# 4. Final prompts
 # ==============================================================================
 
-# With Reference (Gold O)
+# With reference
 prompt_generate_simple_search_queries_wr = TEMPLATE_WR.format(instruction=INST_SIMPLE_SEARCH, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
 prompt_generate_simple_expln_queries_wr = TEMPLATE_WR.format(instruction=INST_SIMPLE_EXPLN, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
 prompt_generate_simple_tf_queries_wr = TEMPLATE_WR.format(instruction=INST_SIMPLE_TF, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
@@ -182,7 +184,7 @@ prompt_generate_complex_comp_queries_wr = TEMPLATE_WR.format(instruction=INST_CO
 prompt_generate_complex_infer_queries_wr = TEMPLATE_WR.format(instruction=INST_COMPLEX_INFER, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
 prompt_generate_complex_cond_queries_wr = TEMPLATE_WR.format(instruction=INST_COMPLEX_COND, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
 
-# No Reference (Gold X)
+# No reference
 prompt_generate_simple_search_queries_nr = TEMPLATE_NR.format(instruction=INST_SIMPLE_SEARCH, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
 prompt_generate_simple_expln_queries_nr = TEMPLATE_NR.format(instruction=INST_SIMPLE_EXPLN, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')
 prompt_generate_simple_tf_queries_nr = TEMPLATE_NR.format(instruction=INST_SIMPLE_TF, persona='{persona}', task='{task}', context='{context}', num_queries='{num_queries}')

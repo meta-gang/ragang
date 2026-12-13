@@ -1,3 +1,5 @@
+"""Topic subscriptions on top of the dashboard WebSocket."""
+
 import json
 import time
 from collections import defaultdict
@@ -11,11 +13,14 @@ def _ts() -> float:
 
 
 class SocketHandler:
-    """
-    - topic 구독형식
-    - subscribers: { topic(str) -> set(websocket) }
-    - broadcast(topic, payload) -> 해당 topic 구독자에게 전송
-    - handle_connection(): subscribe/unsubscribe는 자체 처리, 나머지는 runner.topic_map을 통해 실행 함수 호출
+    """Keep topic subscriptions and deliver messages to subscribers.
+
+    Subscribe and unsubscribe messages are handled here. Every other message goes to
+    ``on_message``, which the server connects to ``Runner.dispatch``.
+
+    Attributes:
+        subscribers: Connections per topic.
+        on_message: Coroutine function called with the message and its connection.
     """
     def __init__(self):
         self.subscribers: Dict[str, Set[ServerConnection]] = defaultdict(set)
@@ -28,18 +33,28 @@ class SocketHandler:
             return {t for t in topics if isinstance(t, str)}
         return set()
 
-    # 구독
     async def subscribe(self, ws: ServerConnection, topics: Any):
+        """Add a connection to topics.
+
+        Args:
+            ws: Connection to add.
+            topics: One topic or a collection of topics.
+        """
         for t in self._normalize_topics(topics):
             self.subscribers[t].add(ws)
 
-    # 구독 혜지
     async def unsubscribe(self, ws: ServerConnection, topics: Any):
+        """Remove a connection from topics.
+
+        Args:
+            ws: Connection to remove.
+            topics: One topic or a collection of topics.
+        """
         for t in self._normalize_topics(topics):
             self.subscribers[t].discard(ws)
 
-    # 연결 종료시 해당 ws를 모든 토픽에서 제거
     def _purge_ws(self, ws: ServerConnection):
+        """Remove a closed connection from every topic."""
         for t in list(self.subscribers.keys()):
             self.subscribers[t].discard(ws)
 
@@ -51,8 +66,13 @@ class SocketHandler:
             # Disconnecting a client must not cancel its accepted evaluation.
             self._purge_ws(ws)
 
-    # 브로드케스트로 메시지 전송
     async def broadcast(self, topic: str, payload: dict):
+        """Send a message to every subscriber and drop the connections that failed.
+
+        Args:
+            topic: Topic of the message.
+            payload: Message fields.
+        """
         msg = {"topic": topic, "ts": _ts(), **correlated_payload(topic, payload)}
         dead = []
         for ws in list(self.subscribers.get(topic, set())):
@@ -63,8 +83,12 @@ class SocketHandler:
         for ws in dead:
             self.subscribers[topic].discard(ws)
 
-    # WebSocket 연결 핸들러
     async def handle_connection(self, ws: ServerConnection):
+        """Serve one connection until it closes. Malformed messages are ignored.
+
+        Args:
+            ws: Accepted connection.
+        """
         try:
             async for raw in ws:
                 try:

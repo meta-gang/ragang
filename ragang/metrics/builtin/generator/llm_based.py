@@ -31,25 +31,23 @@ def _numbered_claims(text: str) -> list[str]:
 
 
 class A2RYNFaithfulnessMetric(BaseBuiltinMetric):
-    """
-    Generator faithfulness metric via Yes/No judgement on claims.
+    """Generator faithfulness metric via Yes/No judgement on claims.
 
-    :param llm_adapter: The LLM model to use.
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model.
-    :vartype llm_adapter: BaseLLMAdapter
+    Args:
+        llm_adapter: The LLM model to use.
     """
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
-        """
-        Evaluates the faithfulness of a generated answer by breaking it into claims and verifying each against the provided documents.
+        """Evaluates the faithfulness of a generated answer by breaking it into claims and verifying each
+        against the provided documents.
 
-        :param ret_docs: A list of retrieved documents.
-        :type ret_docs: list[str]
-        :param gen: The generated answer.
-        :type gen: str
-        :returns: A Performance object with the faithfulness score calculatd by # of faithful claims / # of total claims.
-        :rtype: Performance
+        Args:
+            ret_docs: A list of retrieved documents.
+            gen: The generated answer.
+
+        Returns:
+            A Performance object with the faithfulness score calculated by # of faithful claims / # of
+            total claims.
         """
         if not _grounding_inputs_valid(ret_docs, gen):
             return Performance(unit='0 to 1', metric='Claim Groundedness', _eval=False,
@@ -159,25 +157,22 @@ class A2RYNFaithfulnessMetric(BaseBuiltinMetric):
 
 
 class A2RSimpleScoringFaithfulnessMetric(BaseBuiltinMetric):
-    """
-    Generator faithfulness metric via scoring on claims.
+    """Generator faithfulness metric via scoring on claims.
 
-    :param llm_adapter: The LLM model to use.
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model.
-    :vartype llm_adapter: BaseLLMAdapter
+    Args:
+        llm_adapter: The LLM model to use.
     """
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
-        """
-        Evaluates the faithfulness of a generated answer by scoring claims against the provided documents.
+        """Evaluates the faithfulness of a generated answer by scoring claims against the provided documents.
 
-        :param ret_docs: A list of retrieved documents.
-        :type ret_docs: list[str]
-        :param gen: The generated answer.
-        :type gen: str
-        :returns: A Performance object with the faithfulness score calculated by total score / possible highest score.
-        :rtype: Performance
+        Args:
+            ret_docs: A list of retrieved documents.
+            gen: The generated answer.
+
+        Returns:
+            A Performance object with the faithfulness score calculated by total score / possible
+            highest score.
         """
         if not _grounding_inputs_valid(ret_docs, gen):
             return Performance(unit='0 to 1', metric='Simple Scoring Faithfulness', _eval=False,
@@ -289,27 +284,22 @@ class A2RSimpleScoringFaithfulnessMetric(BaseBuiltinMetric):
 
 
 class A2RHallucinationFaithfulnessMetric(BaseBuiltinMetric):
-    """
-    Generator hallucination metric via Yes/No judgement.
+    """Generator hallucination metric via Yes/No judgement.
 
-    :param llm_adapter: The LLM model to use.
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model.
-    :vartype llm_adapter: BaseLLMAdapter
+    Args:
+        llm_adapter: The LLM model to use.
     """
 
     def evaluate(self, query: str, ret_docs: list[str], gen: str) -> Performance:
-        """
-        Evaluates whether a generated answer is a hallucination based on a relevant text.
+        """Evaluates whether a generated answer is a hallucination based on a relevant text.
 
-        :param query: The user's query.
-        :type query: str
-        :param ret_docs: A list of relevant documents.
-        :type ret_docs: list[str]
-        :param gen: The generated answer.
-        :type gen: str
-        :returns: A Performance object with a score of 1 for "factual" and 0 for "hallucinated".
-        :rtype: Performance
+        Args:
+            query: The user's query.
+            ret_docs: A list of relevant documents.
+            gen: The generated answer.
+
+        Returns:
+            A Performance object with a score of 1 for "factual" and 0 for "hallucinated".
         """
         if not (valid_text(query) and _grounding_inputs_valid(ret_docs, gen)):
             return Performance(unit='binary', metric='Hallucination (Factual/Hallucinated)', _eval=False,
@@ -340,25 +330,23 @@ class A2RHallucinationFaithfulnessMetric(BaseBuiltinMetric):
 
 
 class A2RTruthfulFaithfulnessMetric(BaseBuiltinMetric):
-    """
-    Generator faithfulness metric via truthfulness judgement on claims.
+    """Generator faithfulness metric via truthfulness judgement on claims.
 
-    :param llm_adapter: The LLM model to use.
-    :type llm_adapter: BaseLLMAdapter
-    :ivar llm_adapter: Stores the LLM model.
-    :vartype llm_adapter: BaseLLMAdapter
+    Args:
+        llm_adapter: The LLM model to use.
     """
 
     def evaluate(self, ret_docs: list[str], gen: str) -> Performance:
-        """
-        Evaluates the truthfulness of a generated answer by checking for contradictions with the provided documents.
+        """Evaluates the truthfulness of a generated answer by checking for contradictions with the provided
+        documents.
 
-        :param ret_docs: A list of retrieved documents.
-        :type ret_docs: list[str]
-        :param gen: The generated answer.
-        :type gen: str
-        :returns: A Performance object with the truthfulness score calculated by # of truthful claims / # of total claims.
-        :rtype: Performance
+        Args:
+            ret_docs: A list of retrieved documents.
+            gen: The generated answer.
+
+        Returns:
+            A Performance object with the truthfulness score calculated by # of truthful claims / # of
+            total claims.
         """
         if not _grounding_inputs_valid(ret_docs, gen):
             return Performance(unit='0 to 1', metric='Claim Non-Contradiction', _eval=False,

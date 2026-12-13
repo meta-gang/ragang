@@ -95,6 +95,7 @@ _kiwi_instance = None
 
 
 def kiwi_available() -> bool:
+    """Return whether the optional Korean morphological analyzer can be imported."""
     try:
         import kiwipiepy  # noqa: F401
     except Exception:
@@ -114,12 +115,15 @@ def _kiwi():
 class TextAnalyzer:
     """Normalize text into comparable content terms.
 
-    :param backend: ``auto``, ``kiwi``, ``regex`` or ``whitespace``.
-    :param stopwords: ``True`` for the built-in Korean/English list, ``False``
-        for none, or an iterable of custom stopwords that replaces the list.
-    :param extra_stopwords: Words added to the active stopword list.
-    :raises ValueError: for an unknown backend.
-    :raises ImportError: when ``kiwi`` is requested but not installed.
+    Args:
+        backend: ``auto``, ``kiwi``, ``regex`` or ``whitespace``.
+        stopwords: ``True`` for the built-in Korean/English list, ``False`` for none, or an iterable
+            of custom stopwords that replaces the list.
+        extra_stopwords: Words added to the active stopword list.
+
+    Raises:
+        ValueError: For an unknown backend.
+        ImportError: When ``kiwi`` is requested but not installed.
     """
 
     def __init__(self, backend: str = "auto", stopwords=True, extra_stopwords=()):
@@ -165,6 +169,7 @@ class TextAnalyzer:
         return description
 
     def tokens(self, text: str) -> list[str]:
+        """Return the normalized content terms in order, including repetitions."""
         if self.resolved_backend == "whitespace":
             return text.split()
         normalized = unicodedata.normalize("NFKC", text)
@@ -178,4 +183,5 @@ class TextAnalyzer:
         return [term for term in terms if term and term not in self.stopwords]
 
     def terms(self, text: str) -> set[str]:
+        """Return the distinct content terms."""
         return set(self.tokens(text))

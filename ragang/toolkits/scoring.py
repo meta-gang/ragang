@@ -20,6 +20,12 @@ BINDING = "toolkit-sample-v1"
 
 
 class MeasurementError(ValueError):
+    """A metric cannot be measured for this sample.
+
+    Attributes:
+        kind: Failure type stored with the result.
+        reason_code: Machine-readable detail, if any.
+    """
     def __init__(self, kind, message, reason_code=None):
         super().__init__(message)
         self.kind = kind
@@ -27,14 +33,17 @@ class MeasurementError(ValueError):
 
 
 def missing(message, reason_code=None):
+    """Return the error for an input that the sample lacks."""
     return MeasurementError("insufficient_input", message, reason_code)
 
 
 def invalid_output():
+    """Return the error for an unusable judge answer."""
     return MeasurementError("invalid_judge_output", "The evaluator returned an incomplete or invalid judgment.")
 
 
 def text_present(value):
+    """Return whether a value is a non-blank string."""
     return isinstance(value, str) and bool(value.strip())
 
 
@@ -92,6 +101,14 @@ def _inputs(spec, row):
 
 
 def run_async(factory):
+    """Run a coroutine to completion, also from a thread whose event loop is running.
+
+    Args:
+        factory: Function that creates the coroutine.
+
+    Returns:
+        The result of the coroutine.
+    """
     try:
         asyncio.get_running_loop()
     except RuntimeError:
@@ -101,6 +118,18 @@ def run_async(factory):
 
 
 def evaluate_selected(rules, row):
+    """Evaluate the selected metrics on one sample.
+
+    The metrics share one judge connection and one RAGChecker session. A metric that fails is
+    returned unscored and does not stop the others.
+
+    Args:
+        rules: Metrics to evaluate.
+        row: Sample with the query, answer, documents and references.
+
+    Returns:
+        One result per metric, in order.
+    """
     results = []
     checker = judge = None
     with ExitStack() as stack:

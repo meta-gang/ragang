@@ -1,39 +1,9 @@
-"""Retriever 성능 평가를 위한 메트릭 클래스를 정의하는 모듈입니다.
+"""Retriever metrics that need no LLM judge.
 
-이 모듈의 메트릭들은 텍스트 기반, 임베딩 기반, 정답 데이터셋(Ground Truth) 기반 등
-다양한 방식으로 Retriever의 성능을 측정합니다.
-
-모듈 설계 노트
-==============
-
-.. note:: **Input 데이터 형식**
-
-    모든 메트릭은 텍스트 데이터가 사전에 전처리되었다고 가정합니다.
-    (특수문자 제거, 불용어 제거, 토큰화 등)
-
-    - **query**: 단일 텍스트 문자열
-    - **ret_docs**: 문서 텍스트들의 리스트
-      (예: ``["문서1 텍스트", "문서2 텍스트", ...]``)
-
-.. note:: **Output 데이터 형식**
-
-    모든 메트릭은 ``Performance`` 데이터 클래스 객체를 반환합니다.
-    (예: ``Performance(score=0.78, unit='%', metric='Precision')``)
-
-
-**주요 설계 고려사항**
---------------------
-
-1.  **전처리 범위**:
-    이 모듈은 텍스트 전처리 기능을 직접 구현하지 않습니다.
-    평가를 수행하기 전에 사용자가 자신의 요구사항에 맞게
-    데이터 전처리를 완료해야 합니다.
-
-2.  **입력 데이터 타입**:
-    메트릭의 특성에 따라 텍스트(``str``) 또는 임베딩(``np.ndarray``)을
-    입력으로 받습니다. 각 클래스의 ``evaluate`` 메소드 Docstring에
-    필요한 입력 타입이 명시되어 있습니다.
-
+The metrics compare the query with the retrieved documents through lexical terms, embeddings
+or a gold set. Every metric takes plain text and returns a ``Performance``; metrics that need
+vectors request them from their embedding adapter. Token-based metrics normalize text with
+``TextAnalyzer``. Any other cleaning is up to the caller.
 """
 
 from ragang.metrics.builtin._validation import (
@@ -47,7 +17,6 @@ from ragang.core.bases.abstracts.base_metric import BaseMetric
 from typing import List
 from scipy.stats import kendalltau
 
-# --- 공통 기반 클래스 및 어댑터 import ---
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.metrics.builtin.text_analysis import TextAnalyzer
@@ -123,26 +92,25 @@ class _LexicalMetric(BaseBuiltinMetric):
 
 
 class KeywordMatchingMetric(_LexicalMetric):
-    """쿼리와 문서 간의 키워드 매칭 비율을 평가합니다.
+    """Share of document terms that also occur in the query.
 
-    각 문서의 내용어(content term) 중 쿼리 내용어와 일치하는 비율을 문서별로 계산하고
-    그 평균을 백분율로 반환합니다. 버전 2부터는 ``TextAnalyzer``로 조사·어미를 분리하고
-    불용어를 제거한 뒤 비교합니다. ``tokenizer="whitespace"``는 버전 1 계산을 유지합니다.
+    The share is computed per document over its content terms and averaged as a percentage. Since
+    version 2, ``TextAnalyzer`` separates Korean particles and endings and removes stopwords first.
+    ``tokenizer="whitespace"`` keeps the version 1 calculation.
     """
 
     result_name = "Keyword Matching Metric"
     result_unit = "%"
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        Keyword Matching 점수를 계산합니다.
+        """Compute the keyword matching score.
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: Keyword Matching 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean share of matching terms as a percentage.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
@@ -166,25 +134,24 @@ class KeywordMatchingMetric(_LexicalMetric):
 
 
 class JaccardSimilarityMetric(_LexicalMetric):
-    """쿼리와 문서 간의 Jaccard 유사도를 평가합니다.
+    """Mean Jaccard similarity between the query and each document.
 
-    쿼리와 문서 텍스트를 내용어 집합으로 보고 ``|Q∩D| / |Q∪D|``를 계산합니다.
-    검색된 모든 문서에 대한 평균 Jaccard 유사도를 백분율로 반환합니다.
+    Both texts are treated as sets of content terms and compared with ``|Q∩D| / |Q∪D|``. The mean
+    over all retrieved documents is returned as a percentage.
     """
 
     result_name = "Jaccard Similarity Metric"
     result_unit = "%"
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        Jaccard 유사도 점수를 계산합니다.
+        """Compute the Jaccard similarity.
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: Jaccard 유사도 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean similarity as a percentage.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return self._result(failure=text_input_failure(texts=(query,), groups=(ret_docs,)))
@@ -207,14 +174,14 @@ class JaccardSimilarityMetric(_LexicalMetric):
 
 
 class QueryTermCoverageMetric(_LexicalMetric):
-    """검색 결과 전체가 쿼리의 내용어를 얼마나 포함하는지(어휘 재현율) 평가합니다.
+    """Share of query terms found anywhere in the results (lexical recall).
 
-    ``|Q ∩ (D_1 ∪ ... ∪ D_k)| / |Q|``를 백분율로 반환합니다. 고유명사·숫자·제품명처럼
-    임베딩 검색이 놓치기 쉬운 쿼리 조건이 검색 결과 어딘가에 나타나는지 확인하는
-    gold-free 진단 신호입니다. Keyword Matching(문서 안에서 쿼리 용어의 밀도)과 달리
-    쿼리 쪽 재현율을 측정합니다. 어휘 포함은 의미적 관련성이나 답변 가능성을 보장하지 않습니다.
-    ``scope``에는 쿼리 용어 수, 포함된 용어 수, 단일 문서 최대 커버리지가 기록되며
-    쿼리 용어 자체는 기록하지 않습니다.
+    Returns ``|Q ∩ (D_1 ∪ ... ∪ D_k)| / |Q|`` as a percentage. This gold-free signal shows whether
+    names, numbers and product terms that embedding search tends to miss occur in the results.
+    Unlike keyword matching, which measures the density of query terms inside a document, it
+    measures recall on the query side. Lexical coverage guarantees neither semantic relevance
+    nor answerability. ``scope`` records the number of query terms, the number of covered terms
+    and the best coverage by a single document, but never the terms themselves.
     """
 
     result_name = "Query Term Coverage"
@@ -238,24 +205,22 @@ class QueryTermCoverageMetric(_LexicalMetric):
 
 
 class CosineSimilarityMetric(BaseBuiltinMetric):
-    """쿼리와 문서 임베딩 간의 평균 코사인 유사도를 평가합니다.
+    """Mean cosine similarity between the query and document embeddings.
 
-    코사인 유사도는 두 벡터가 가리키는 방향의 유사성을 측정하며,
-    -1에서 1 사이의 값을 가집니다. 1에 가까울수록 유사합니다.
+    The value lies between -1 and 1, and a higher value means more similar directions.
 
-    .. note:: 입력되는 벡터들의 크기는 서로 동일해야 합니다.
+    All embeddings must have the same dimension.
     """
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        평균 코사인 유사도 점수를 계산합니다.
+        """Compute the mean cosine similarity.
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: Jaccard 유사도 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean cosine similarity.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='-1 to 1', metric='Cosine Similarity Metric', _eval=False,
@@ -276,24 +241,22 @@ class CosineSimilarityMetric(BaseBuiltinMetric):
 
 
 class EuclideanDistanceMetric(BaseBuiltinMetric):
-    """쿼리와 문서 임베딩 간의 평균 유클리드 거리를 평가합니다.
+    """Mean Euclidean distance between the query and document embeddings.
 
-    유클리드 거리는 벡터 공간에서 두 점 사이의 직선 거리를 나타냅니다.
-    값이 작을수록 두 벡터가 가깝다는 것을 의미합니다.
+    This is the straight-line distance, so a lower value means closer vectors.
 
-    .. note:: 입력되는 벡터들의 크기는 서로 동일해야 합니다.
+    All embeddings must have the same dimension.
     """
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        평균 유클리드 거리를 계산합니다.
+        """Compute the mean Euclidean distance.
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: Jaccard 유사도 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean Euclidean distance.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='distance', metric='Euclidean Distance Metric', _eval=False,
@@ -308,24 +271,23 @@ class EuclideanDistanceMetric(BaseBuiltinMetric):
 
 
 class ManhattanDistanceMetric(BaseBuiltinMetric):
-    """쿼리와 문서 임베딩 간의 평균 맨해튼 거리를 평가합니다.
+    """Mean Manhattan distance between the query and document embeddings.
 
-    맨해튼 거리는 각 차원의 차이의 절댓값 합으로, 고차원 데이터에서 유용할 수 있습니다.
-    값이 작을수록 두 벡터가 가깝다는 것을 의미합니다.
+    This is the sum of absolute differences per dimension, which can be useful for
+    high-dimensional data. A lower value means closer vectors.
 
-    .. note:: 입력되는 벡터들의 크기는 서로 동일해야 합니다.
+    All embeddings must have the same dimension.
     """
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        평균 맨해튼 거리를 계산합니다.
+        """Compute the mean Manhattan distance.
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: Jaccard 유사도 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean Manhattan distance.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='distance', metric='Manhattan Distance Metric', _eval=False,
@@ -340,25 +302,24 @@ class ManhattanDistanceMetric(BaseBuiltinMetric):
 
 
 class NegativeRejectionRateMetric(BaseBuiltinMetric):
-    """쿼리와 관련 없는(코사인 유사도 <= 0) 문서의 비율을 평가합니다.
+    """Share of retrieved documents unrelated to the query (cosine similarity <= 0).
 
-    이 비율(NRR)이 낮을수록 검색 결과에 관련 없는 문서가 적게 포함되었다는 것을 의미합니다.
+    A lower rate means fewer unrelated documents in the results.
 
-    .. note:: 입력되는 벡터들의 크기는 서로 동일해야 합니다.
+    All embeddings must have the same dimension.
     """
 
     metric_version = "2"
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        NRR(Negative Rejection Rate) 점수를 백분율로 계산합니다.
+        """Compute the negative rejection rate (NRR).
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: Jaccard 유사도 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Share of unrelated documents as a percentage.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='%', metric='Negative Rejection Rate Metric', _eval=False,
@@ -376,18 +337,10 @@ class NegativeRejectionRateMetric(BaseBuiltinMetric):
 
 
 class PrecisionMetric(BaseBuiltinMetric):
-    """정밀도(Precision)를 평가합니다.
+    """Share of retrieved documents that match a gold document.
 
-    검색된 문서 중 실제 정답 문서의 비율을 측정합니다.
-    'token' 모드(Jaccard 유사도)와 'embedding' 모드(코사인 유사도)를 지원하며,
-    유사도가 지정된 임계값(threshold) 이상일 경우 정답으로 간주합니다.
-
-    :ivar mode: 평가 모드 ('token' 또는 'embedding')
-    :vartype mode: str
-    :ivar threshold: 관련성을 판단하는 유사도 임계값
-    :vartype threshold: float
-    :ivar embedding_adapter: 'embedding' 모드에서 사용될 임베딩 어댑터
-    :vartype embedding_adapter: BaseEmbeddingAdapter, optional
+    A document counts as relevant when its similarity to a gold document reaches the threshold.
+    ``token`` mode compares with Jaccard similarity, ``embedding`` mode with cosine similarity.
     """
 
     result_name = "Precision"
@@ -399,18 +352,22 @@ class PrecisionMetric(BaseBuiltinMetric):
                  llm_adapter: BaseLLMAdapter = None,
                  embedding_adapter: BaseEmbeddingAdapter = None, tokenizer: str = 'auto',
                  stopwords=True, extra_stopwords=()):
-        """
-        :param param_src: 평가 파라미터의 출처. 'module_id.key' 형식의 리스트.
-        :type param_src: list[str]
-        :param mode: 'token' 또는 'embedding' 중 평가 모드를 선택합니다. 기본값은 'token'입니다.
-        :type mode: str
-        :param threshold: 유사도가 이 값 이상일 때 정답으로 간주합니다. 기본값은 0.5입니다.
-        :type threshold: float
-        :param embedding_adapter: 'embedding' 모드에서 사용할 텍스트 임베딩 어댑터.
-        :type embedding_adapter: BaseEmbeddingAdapter, optional
-        :param tokenizer: 'token' 모드의 TextAnalyzer backend. 'whitespace'는 버전 1 계산입니다.
-        :type tokenizer: str
-        :raises ValueError: 'embedding' 모드인데 embedding_adapter가 제공되지 않은 경우
+        """Configure the comparison.
+
+        Args:
+            param_src: Parameter sources in the form ``module_id.key``.
+            mode: ``token`` or ``embedding``.
+            threshold: Similarity from which a document counts as relevant.
+            llm_adapter: Accepted for a uniform signature. The calculation does not use it.
+            embedding_adapter: Adapter for ``embedding`` mode.
+            tokenizer: ``TextAnalyzer`` backend for ``token`` mode. ``whitespace`` keeps the version 1
+                calculation.
+            stopwords: Stopword setting of ``TextAnalyzer``.
+            extra_stopwords: Words added to the active stopword list.
+
+        Raises:
+            ValueError: If the mode or the threshold is invalid, or ``embedding`` mode has no
+                embedding adapter.
         """
         super().__init__(param_src, llm_adapter, embedding_adapter)
         if mode not in ['token', 'embedding']:
@@ -444,15 +401,14 @@ class PrecisionMetric(BaseBuiltinMetric):
                            scope=scope)
 
     def evaluate(self, retrieved: List[str], ground_truth: List[str]) -> Performance:
-        """
-        설정된 모드에 따라 정밀도 점수를 계산합니다.
+        """Compute the precision in the configured mode.
 
-        :param retrieved: 검색된 문서 텍스트 리스트
-        :type retrieved: List[str]
-        :param ground_truth: 정답 문서 텍스트 리스트
-        :type ground_truth: List[str]
-        :return: 계산된 정밀도 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            retrieved: Texts of the retrieved documents.
+            ground_truth: Texts of the gold documents.
+
+        Returns:
+            The precision score.
         """
         if not (valid_texts(retrieved) and valid_texts(ground_truth)):
             return self._result(failure=text_input_failure(groups=(retrieved, ground_truth)))
@@ -486,24 +442,23 @@ class PrecisionMetric(BaseBuiltinMetric):
 
 
 class RankingConsistencyKendallTau(BaseBuiltinMetric):
-    """두 랭킹 리스트 간의 순위 일관성을 켄달 타우(Kendall's Tau) 계수로 계산합니다.
+    """Agreement between two rankings, measured with Kendall's tau.
 
-    두 리스트의 모든 순서쌍을 비교하여 순서가 일치하는 쌍과 불일치하는 쌍의 비율을 계산합니다.
-    결과는 -1에서 1 사이의 값을 가지며, 1에 가까울수록 두 랭킹이 일치함을 의미합니다.
+    Every pair of positions is checked for the same order in both rankings. The value lies
+    between -1 and 1, and 1 means that the rankings agree completely.
     """
 
     metric_version = "2"
 
     def evaluate(self, ranking1: List[int], ranking2: List[int]) -> Performance:
-        """
-        켄달 타우 점수를 계산합니다.
+        """Compute Kendall's tau.
 
-        :param ranking1: 첫 번째 랭킹 리스트 (예: [1, 2, 3, 4])
-        :type ranking1: List[int]
-        :param ranking2: 두 번째 랭킹 리스트 (예: [1, 3, 2, 4])
-        :type ranking2: List[int]
-        :return: 계산된 켄달 타우 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            ranking1: First ranking, e.g. ``[1, 2, 3, 4]``.
+            ranking2: Second ranking, e.g. ``[1, 3, 2, 4]``.
+
+        Returns:
+            Kendall's tau of the two rankings.
         """
         if not all(
             isinstance(ranking, (list, tuple, np.ndarray))
@@ -532,22 +487,23 @@ class RankingConsistencyKendallTau(BaseBuiltinMetric):
 
 
 class DiversityMetric(BaseBuiltinMetric):
-    """검색된 문서들의 텍스트를 기반으로 다양성을 평가합니다.
+    """Semantic diversity of the retrieved documents.
 
-    모든 문서 임베딩 쌍의 평균 코사인 유사도를 계산한 뒤, `1 - 평균 유사도`로 다양성 점수를 산출합니다.
-    값이 1에 가까울수록 문서들이 서로 의미적으로 다르다는 것(다양성이 높음)을 의미합니다.
+    Computed as one minus the mean cosine similarity of all document pairs. A value closer to 1
+    means that the documents differ more from each other.
     """
 
     metric_version = "2"
 
     def evaluate(self, query: str = None, ret_docs: List[str] = None) -> Performance:
-        """
-        다양성 점수를 계산합니다.
+        """Compute the diversity score.
 
-        :param ret_docs: 검색된 문서 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: 계산된 다양성 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: Not used by the calculation.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            The diversity score.
         """
         if not valid_texts(ret_docs, minimum=2):
             return Performance(unit='0 to 2', metric='Diversity', _eval=False,
@@ -564,22 +520,21 @@ class DiversityMetric(BaseBuiltinMetric):
 
 
 class GeneralizedEmbeddingCoverageError(BaseBuiltinMetric):
-    """GECE: 쿼리와 검색 결과의 임베딩 공간상 근접성을 평가합니다.
+    """GECE: closeness of the query and the results in embedding space.
 
-    쿼리 임베딩과 검색된 문서 임베딩들 간의 평균 유클리드 거리를 계산합니다.
-    값이 작을수록 검색 결과가 쿼리와 가깝다는 의미(커버리지가 좋음)입니다.
+    Computed as the mean Euclidean distance between the query and the document embeddings. A
+    lower value means that the results lie closer to the query.
     """
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        평균 유클리드 거리 (GECE 점수)를 계산합니다.
+        """Compute the mean Euclidean distance.
 
-        :param query: 사용자 원본 쿼리 텍스트
-        :type query: str
-        :param ret_docs: 검색된 각 문서의 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: 계산된 평균 거리(coverage_error)를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean distance (coverage error).
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='distance', metric='GECE', _eval=False,
@@ -595,22 +550,21 @@ class GeneralizedEmbeddingCoverageError(BaseBuiltinMetric):
 
 
 class EmbeddingCosineSimilarityEvaluation(BaseBuiltinMetric):
-    """쿼리와 문서 텍스트 간의 코사인 유사도를 기반으로 일관성과 커버리지를 평가합니다.
+    """Consistency and coverage based on cosine similarity.
 
-    가장 높은 유사도(local)와 전체 평균 유사도(global)를 구해, 두 값을 평균내어 반환합니다.
-    값이 1에 가까울수록 쿼리와 검색 결과가 임베딩 공간에서 잘 맞닿아 있음을 의미합니다.
+    Returns the mean of the highest similarity (local) and the mean similarity (global). A value
+    closer to 1 means that the query and the results lie close together in embedding space.
     """
 
     def evaluate(self, query: str, ret_docs: List[str]) -> Performance:
-        """
-        임베딩 기반 일관성 점수를 계산합니다.
+        """Compute the consistency score.
 
-        :param query: 쿼리의 텍스트
-        :type query: str
-        :param ret_docs: 검색된 각 문서의 텍스트 리스트
-        :type ret_docs: List[str]
-        :return: 계산된 일관성 점수를 담은 Performance 객체
-        :rtype: Performance
+        Args:
+            query: User query.
+            ret_docs: Texts of the retrieved documents.
+
+        Returns:
+            Mean of the local and the global similarity.
         """
         if not (valid_text(query) and valid_texts(ret_docs)):
             return Performance(unit='-1 to 1', metric='Embedding Cosine Similarity', _eval=False,
@@ -632,25 +586,25 @@ class EmbeddingCosineSimilarityEvaluation(BaseBuiltinMetric):
 
 
 class PairwiseCosineSimilarityVariance(BaseBuiltinMetric):
-    """
-    Evaluate the semantic diversity of retrieval chunks by measuring the variance of pairwise cosine similarities
+    """Evaluate the semantic diversity of retrieval chunks by measuring the variance of pairwise cosine
+    similarities.
 
-    :param embedding_adapter: The embedding model to use
-    :type embedding_adapter: BaseEmbeddingAdapter
-    :ivar embedding_adapter: Stores the embedding model
-    :vartype embedding_adapter: BaseEmbeddingAdapter
+    Args:
+        embedding_adapter: The embedding model to use.
     """
 
     metric_version = "2"
 
     def evaluate(self, query: str = None, ret_docs: list[str] = None) -> Performance:
-        """
-        Compute the semantic diversity among retrieval chunks by computing the variance of pairwise cosine similarities between their embeddings.
+        """Compute the semantic diversity among retrieval chunks by computing the variance of pairwise cosine
+        similarities between their embeddings.
 
-        :param context: Retrieved chunks
-        :type context: list[str]
-        :returns: Variance score of pairwise cosine similarities indicating semantic spread
-        :rtype: Performance
+        Args:
+            query: Not used by the calculation.
+            ret_docs: Retrieved chunks.
+
+        Returns:
+            Variance score of pairwise cosine similarities indicating semantic spread.
         """
         if not (valid_texts(ret_docs, minimum=2)):
             return Performance(unit='variance', metric='PCSV', _eval=False,

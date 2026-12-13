@@ -30,7 +30,23 @@ from ragang.exceptions.user.container import DuplicateFlowIdException
 
 
 class FlowEngine:
+    """Execute flows, evaluate their metrics and record what happened.
+
+    Attributes:
+        containers: Flows keyed by flow ID.
+        run_metadata: Configuration and fingerprint of each flow.
+        ws_sender: Sends live progress to the dashboard when set.
+    """
     def __init__(self, containers: list[BaseContainer], *, project_root=None):
+        """Register the flows.
+
+        Args:
+            containers: Flows to run.
+            project_root: Project directory with the evaluator selection. Defaults to the working directory.
+
+        Raises:
+            DuplicateFlowIdException: If two flows share an ID.
+        """
         self.project_root = Path(project_root) if project_root is not None else Path.cwd()
         self.__validate_unique_flow_ids(containers)
         self.containers: dict[str, BaseContainer] = {c.flow_id: c for c in containers}
@@ -40,6 +56,7 @@ class FlowEngine:
         self.ws_sender: SocketSender = None
 
     def set_ws_sender(self, ws_sender: SocketSender):
+        """Send live progress of later runs to the dashboard."""
         self.ws_sender = ws_sender
 
     def __validate_unique_flow_ids(self, containers: list[BaseContainer]):
@@ -61,12 +78,20 @@ class FlowEngine:
 
     def __validate_output(self, cont: BaseContainer, module: BaseModule, output: dict[str, Any]) \
             -> dict[str, dict[str, Any]]:
-        """
-        after this method, every formed output will be like below
-        {
-            "dest_mid1": {},
-            "dest_mid2": {},
-        }
+        """Check a module output and prepare the parameters of its successors.
+
+        Args:
+            cont: Flow of the module.
+            module: Module that produced the output.
+            output: Output to check.
+
+        Returns:
+            The parameters found for each selected successor, keyed by module ID. Empty for a
+            terminal output.
+
+        Raises:
+            ModuleOutputException: If the output breaks the output contract.
+            UnlinkedModuleException: If ``next`` names a module without a link.
         """
 
         def set_formed_output(n_mids: list[str]):
@@ -500,6 +525,18 @@ class FlowEngine:
         return merged
 
     async def async_invoke(self, query: str, flow_ids: list[str] = None):
+        """Run one query through flows.
+
+        Args:
+            query: User query.
+            flow_ids: Flows to run, or ``None`` for all. Unknown IDs are skipped with a warning.
+
+        Returns:
+            ``{flow_id: {query_id: {"query": ..., "answer": ...}}}``. Failed queries are left out.
+
+        Raises:
+            BaseException: The first error, when no query succeeded.
+        """
         run_context = self.__new_run_context()
         async def run():
             tasks = []
@@ -539,11 +576,35 @@ class FlowEngine:
         return await run()
 
     def invoke(self, query: str, flow_ids: list[str] = None):
+        """Blocking version of ``async_invoke``.
+
+        Args:
+            query: User query.
+            flow_ids: Flows to run, or ``None`` for all. Unknown IDs are skipped with a warning.
+
+        Returns:
+            ``{flow_id: {query_id: {"query": ..., "answer": ...}}}``. Failed queries are left out.
+
+        Raises:
+            BaseException: The first error, when no query succeeded.
+        """
         return asyncio.run(
             self.async_invoke(query, flow_ids)
         )  # return {flow_id1: {q_id1: {'query': query, 'answer': gen}, q_id2: {...}}, flow_id2: {...}}
 
     async def async_invoke_batch(self, queries: list[str], flow_ids: list[str] = None):
+        """Run several queries through flows as one run.
+
+        Args:
+            queries: User queries.
+            flow_ids: Flows to run, or ``None`` for all. Unknown IDs are skipped with a warning.
+
+        Returns:
+            ``{flow_id: {query_id: {"query": ..., "answer": ...}}}``. Failed queries are left out.
+
+        Raises:
+            BaseException: The first error, when no query succeeded.
+        """
         run_context = self.__new_run_context()
         async def run():
             tasks = []
@@ -583,11 +644,28 @@ class FlowEngine:
         return await run()
 
     def invoke_batch(self, queries: list[str], flow_ids: list[str] = None):
+        """Blocking version of ``async_invoke_batch``.
+
+        Args:
+            queries: User queries.
+            flow_ids: Flows to run, or ``None`` for all. Unknown IDs are skipped with a warning.
+
+        Returns:
+            ``{flow_id: {query_id: {"query": ..., "answer": ...}}}``. Failed queries are left out.
+
+        Raises:
+            BaseException: The first error, when no query succeeded.
+        """
         return asyncio.run(
             self.async_invoke_batch(queries, flow_ids)
         )  # return {flow_id1: {q_id1: {'query': query, 'answer': gen}, q_id2: {...}}, flow_id2: {...}}
 
     def print_eval(self, flow_ids: list[str] = None):
+        """Print the stored evaluation results.
+
+        Args:
+            flow_ids: Flows to print, or ``None`` for all.
+        """
         containers: list[BaseContainer] = []
         if flow_ids is None:
             containers = self.containers.values()
@@ -600,6 +678,18 @@ class FlowEngine:
             cont.print_eval()
 
     def get_result(self, flow_id: str, q_id: str) -> State:
+        """Return the stored state of a query.
+
+        Args:
+            flow_id: Flow that ran the query.
+            q_id: Query ID.
+
+        Returns:
+            The final state.
+
+        Raises:
+            FlowIdNotFoundException: If the flow does not exist.
+        """
         cont: BaseContainer = self.containers.get(flow_id, None)
         if cont is None:
             raise FlowIdNotFoundException(f"Flow id: {flow_id} not found in engine")

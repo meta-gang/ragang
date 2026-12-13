@@ -147,7 +147,26 @@ def _digest(value) -> str:
 
 
 class ObservationEvaluator:
+    """Evaluate the requests of an external service and save them as runs.
+
+    A run is identified by the flow, the release and the evaluator configuration, and every
+    request is evaluated only once per run.
+    """
     def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path, storage: str = "auto", selection=None, source_key=None, carried=None):
+        """Validate the metrics and locate the history.
+
+        Args:
+            flow_id: Flow under which the results are saved.
+            metrics: Metrics with ``observed.*`` or ``checks.*`` inputs.
+            project_root: Project directory.
+            storage: ``sqlite``, ``json``, or ``auto`` to keep the format of an existing history.
+            selection: Fixed dashboard selection. ``None`` follows the saved one.
+            source_key: History key of the run being re-scored, if any.
+            carried: Earlier results to keep, keyed by request ID.
+
+        Raises:
+            ValueError: If no metric is configured or a metric input is unsupported.
+        """
         self.flow_id = flow_id
         self.project_root = Path(project_root)
         self._history_path = history_path(flow_id, self.project_root)
@@ -226,9 +245,11 @@ class ObservationEvaluator:
             return True
 
     def configuration_id(self, selection):
+        """Return the ID of the metrics combined with a dashboard selection."""
         return _digest([self.config_id, selection.fingerprint, self.source_key]) if selection.metrics else self.config_id
 
     def run_id(self, release, config_id):
+        """Return the stable run ID of a release and a configuration."""
         return "observed-" + _digest([self.flow_id, release, config_id])[:32]
 
     @staticmethod

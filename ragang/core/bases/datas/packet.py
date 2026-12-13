@@ -6,6 +6,19 @@ from ragang.core.decorators.serializable import serializable
 
 @serializable
 class Packet:
+    """Output of one module execution.
+
+    Attributes:
+        src: ID of the module.
+        execution_id: ID of the execution.
+        data: Raw module output.
+        formed_output: Parameters prepared for each selected successor.
+        performances: Metric results of this execution.
+        x_time: Execution time in seconds, without metrics.
+        is_starter: Whether the module received the query first.
+        evaluator_time: Metric time in seconds.
+        is_answer: Whether the output is the final answer.
+    """
     def __init__(self, src_mid: str, data: dict[str, object], formed_output: dict[str, dict[str, Any]],
                  performances: list[Performance], x_time: float | None, *,
                  terminal: bool | None = None, evaluator_time: float = 0.0,

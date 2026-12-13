@@ -89,6 +89,7 @@ def profile_catalog(project_root: Path | None = None) -> dict:
 
 
 def profile_catalog_json(project_root: Path | None = None) -> str:
+    """Return the profile catalog as compact JSON for the dashboard."""
     return json.dumps(profile_catalog(project_root), ensure_ascii=False, separators=(",", ":"))
 
 

@@ -4,6 +4,15 @@ from copy import deepcopy
 
 
 def terminal_inputs(output, inputs=None):
+    """Collect the evaluation inputs of the final module.
+
+    Args:
+        output: Output of the final module, which takes precedence.
+        inputs: Parameters the final module received.
+
+    Returns:
+        The reference, conversation and normalized documents that were found.
+    """
     inputs = inputs or {}
     fields = {}
     for key in ("reference", "reference_ids", "conversation", "standalone_query"):
@@ -40,6 +49,7 @@ def terminal_inputs(output, inputs=None):
 
 
 def saved_inputs(state):
+    """Collect the same inputs from a serialized state."""
     snapshots = state.get("snapshots") or {}
     packets = [p for group in snapshots.values() if isinstance(group, list) for p in group if isinstance(p, dict)]
     marked = [p for p in packets if p.get("is_answer") is True]

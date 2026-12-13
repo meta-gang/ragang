@@ -27,6 +27,18 @@ JUDGE_NOTICE = {
 
 @dataclass(frozen=True)
 class Provider:
+    """Connection settings of a judge provider.
+
+    Attributes:
+        key: Identifier used in the saved selection.
+        label: Display name.
+        base_url: Official endpoint, or ``None`` for a local server.
+        key_env: Environment variables that may hold the API key.
+        suggested_model: Model proposed in the dashboard.
+        temperature: Temperature to send, or ``None`` to leave it out.
+        seed: Seed to send, or ``None`` to leave it out.
+        max_tokens: Output limit per request.
+    """
     key: str
     label: str
     base_url: str | None = None
@@ -39,6 +51,7 @@ class Provider:
 
     @property
     def remote(self):
+        """Whether requests leave this machine."""
         return self.key != "local"
 
 
@@ -105,6 +118,7 @@ def credential_status():
 
 
 def providers():
+    """Return the JSON-ready provider list for the dashboard."""
     return [dict(key=p.key, label=p.label, remote=p.remote, suggested_model=p.suggested_model,
                  key_env=list(p.key_env)) for p in PROVIDERS.values()]
 
@@ -140,9 +154,11 @@ class OpenAICompatibleJudge:
                                    headers={"Authorization": f"Bearer {api_key}"})
 
     def request(self, prompt, query):
+        """Send a prompt and return ``{"text": ...}``, or ``{"error": ...}`` for an incomplete answer."""
         return self._request(prompt, query)
 
     def request_json(self, prompt, query, schema):
+        """Like ``request``, with the answer constrained to a JSON schema."""
         return self._request(prompt, query, response_format={
             "type": "json_schema",
             "json_schema": {"name": "ragang_result", "strict": True, "schema": closed_schema(schema)}})
@@ -164,6 +180,7 @@ class OpenAICompatibleJudge:
         return {"text": choice["message"].get("content")}
 
     def close(self):
+        """Close the HTTP client."""
         self.client.close()
 
 
@@ -187,9 +204,11 @@ class AnthropicJudge:
             self.client = anthropic.Anthropic(http_client=httpx.Client(timeout=600), **options)
 
     def request(self, prompt, query):
+        """Send a prompt and return ``{"text": ...}``, or ``{"error": ...}`` for an incomplete answer."""
         return self._request(prompt, query, {})
 
     def request_json(self, prompt, query, schema):
+        """Like ``request``, with the answer constrained to a JSON schema."""
         # `output_config` is sent as an extra field so that older SDK releases, which other
         # evaluator packages may pin, still pass it through unchanged.
         return self._request(prompt, query, {"output_config": {
@@ -215,6 +234,7 @@ class AnthropicJudge:
         return {"text": text}
 
     def close(self):
+        """Close the SDK client."""
         self.client.close()
 
 

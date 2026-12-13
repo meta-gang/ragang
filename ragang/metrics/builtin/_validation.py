@@ -7,10 +7,12 @@ from ragang.core.bases.datas.performance import Performance
 
 
 def valid_text(value) -> bool:
+    """Return whether a value is a non-blank string."""
     return isinstance(value, str) and bool(value.strip())
 
 
 def valid_texts(value, minimum: int = 1) -> bool:
+    """Return whether a value is a list of at least ``minimum`` non-blank strings."""
     return (isinstance(value, (list, tuple)) and len(value) >= minimum
             and all(valid_text(item) for item in value))
 
@@ -23,11 +25,25 @@ def text_input_failure(*, texts=(), groups=()):
 
 
 def embedding_failure(metric, unit, *, metric_version=None):
+    """Return an unscored result for unusable embedding vectors."""
     return Performance(metric=metric, unit=unit, metric_version=metric_version, _eval=False, failure={
         "type": "invalid_embedding_result", "message": "The embedding adapter returned unusable vectors."})
 
 
 def judge_failure(metric, unit, *, malformed=False, direction=None, metric_version=None, scope=None):
+    """Return an unscored result for a judge that gave no usable verdict.
+
+    Args:
+        metric: Display name of the metric.
+        unit: Unit of the metric.
+        malformed: Whether the judge answered in the wrong format instead of not answering.
+        direction: Whether a higher or a lower score is better.
+        metric_version: Version of the calculation.
+        scope: What was evaluated.
+
+    Returns:
+        The unscored result.
+    """
     failure = ({"type": "invalid_judge_output", "message": "The judge response did not match the metric's required format."}
                if malformed else {"type": "judge_adapter_error", "message": "The judge adapter did not return usable text."})
     return Performance(metric=metric, unit=unit, _eval=False, failure=failure,

@@ -1,2 +1,2 @@
 class RagangLoadError(Exception):
-    pass
+    """Importing the project's ``manager.py`` failed."""

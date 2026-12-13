@@ -106,6 +106,19 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
     The caller controls the adapter and model. One group denotes the same question and
     retrieved documents, potentially paired with several candidate answers. Labels
     and group identifiers are never passed to the judge.
+
+    Args:
+        rows: Labeled requests.
+        llm_adapter: Judge to calibrate.
+        include_case_ids: Whether to list mismatched and unmeasured cases.
+        grounding_rubric: Instructions for judging claim support.
+        group_intervals: Whether to add exact 95% intervals over independent groups.
+
+    Returns:
+        The JSON-ready report.
+
+    Raises:
+        ValueError: If the rows are missing, malformed or inconsistent.
     """
     rows = list(rows)
     _validate(rows)
@@ -181,6 +194,14 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
 
 
 def validate_loopback_endpoint(endpoint):
+    """Accept only plain local base URLs, so judged data stays on this machine.
+
+    Args:
+        endpoint: Base URL of an OpenAI-compatible server.
+
+    Raises:
+        ValueError: If the URL is not a loopback address or carries credentials, a query or a fragment.
+    """
     parsed = urlsplit(endpoint)
     try:
         loopback = ipaddress.ip_address(parsed.hostname or "").is_loopback
@@ -204,9 +225,11 @@ class LoopbackJudge:
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=120)
 
     def request(self, prompt, query):
+        """Send a prompt and return ``{"text": ...}``, or ``{"error": ...}`` for a cut-off answer."""
         return self._request(prompt, query)
 
     def request_json(self, prompt, query, schema):
+        """Like ``request``, with the answer constrained to a JSON schema."""
         return self._request(prompt, query, response_format={
             "type": "json_schema", "json_schema": {"name": "ragang_result", "strict": True, "schema": schema}})
 
@@ -222,6 +245,7 @@ class LoopbackJudge:
         return {"text": choice["message"]["content"]}
 
     def close(self):
+        """Close the HTTP client."""
         self.client.close()
 
     def __enter__(self):
@@ -232,6 +256,7 @@ class LoopbackJudge:
 
 
 def configure_parser(parser):
+    """Add the calibration arguments to a parser."""
     parser.add_argument("input", type=Path, help="Labeled requests in UTF-8 JSONL")
     parser.add_argument("--endpoint", default="http://127.0.0.1:8080/v1")
     parser.add_argument("--model", required=True)
@@ -246,6 +271,11 @@ def configure_parser(parser):
 
 
 def run(args):
+    """Run ``ragang calibrate`` and write the report.
+
+    Raises:
+        SystemExit: If the output would overwrite the input.
+    """
     if args.output is not None and args.output.exists() and args.input.samefile(args.output):
         raise SystemExit("Input and output paths must differ")
     with LoopbackJudge(args.endpoint, args.model) as judge:
@@ -263,6 +293,7 @@ def run(args):
 
 
 def main(argv=None):
+    """Run the calibration as a standalone script."""
     parser = argparse.ArgumentParser(description=__doc__)
     configure_parser(parser)
     run(parser.parse_args(argv))

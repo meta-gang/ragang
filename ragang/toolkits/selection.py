@@ -16,6 +16,14 @@ from ragang.toolkits.judges import PROVIDERS
 
 @dataclass(frozen=True)
 class Selection:
+    """Metrics and judge chosen in the dashboard.
+
+    Attributes:
+        metrics: Sorted catalog keys.
+        model: Judge model name.
+        endpoint: Judge address.
+        provider: Key of the judge provider.
+    """
     metrics: tuple[str, ...] = ()
     model: str = ""
     endpoint: str = "http://127.0.0.1:11434/v1"
@@ -23,6 +31,17 @@ class Selection:
 
     @classmethod
     def parse(cls, value):
+        """Validate untrusted settings.
+
+        Args:
+            value: Settings sent by the dashboard or read from disk.
+
+        Returns:
+            The validated selection.
+
+        Raises:
+            ValueError: If a setting is unknown, malformed or missing.
+        """
         if not isinstance(value, dict) or value.keys() - {"metrics", "model", "endpoint", "provider"}:
             raise ValueError("Invalid evaluator settings")
         provider = value.get("provider", "local")
@@ -50,6 +69,7 @@ class Selection:
         return cls(tuple(sorted(metrics)), model.strip(), endpoint.rstrip("/"), provider)
 
     def serialize(self):
+        """Return the JSON-ready settings."""
         # API keys are never part of the saved selection.
         data = dict(metrics=list(self.metrics), model=self.model, endpoint=self.endpoint)
         if self.provider != "local":
@@ -58,11 +78,13 @@ class Selection:
 
     @cached_property
     def rules(self):
+        """One metric object per selected key."""
         from ragang.toolkits.scoring import ToolkitMetric
         return tuple(ToolkitMetric(key, self) for key in self.metrics)
 
     @cached_property
     def fingerprint(self):
+        """Digest that changes with the metrics, their versions and the judge."""
         from ragang.evaluator import evaluator_provenance
         data = [evaluator_provenance(rule) for rule in self.rules]
         return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
@@ -74,11 +96,13 @@ def _parse_saved(data):
 
 
 class SelectionStore:
+    """Evaluator settings of one flow, saved next to its history."""
     def __init__(self, root, flow_id):
         history = history_path(flow_id, Path(root))
         self.path = history.parent / ".evaluators" / history.name
 
     def read(self):
+        """Return the saved selection, or an empty one."""
         try:
             data = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
@@ -86,6 +110,7 @@ class SelectionStore:
         return _parse_saved(data)
 
     def save(self, selection):
+        """Replace the saved selection atomically."""
         with file_lock(self.path.with_suffix(".lock")):
             tmp = None
             try:

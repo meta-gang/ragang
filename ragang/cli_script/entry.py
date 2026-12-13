@@ -11,6 +11,7 @@ from ragang.calibration import configure_parser as configure_calibration
 
 
 def main():
+    """Parse the command line and run the chosen command."""
     parser = argparse.ArgumentParser(description='RAGANG Framework CLI')
     subparsers = parser.add_subparsers(dest="command", required=True)
 

@@ -7,6 +7,14 @@ CONVERSATION_VERSION = "prior-turns-v1"
 
 
 def validate_conversation(turns):
+    """Check that earlier turns are an ordered list of user and assistant messages.
+
+    Args:
+        turns: Turns with exactly ``role`` and ``content``.
+
+    Raises:
+        ValueError: If a turn is malformed.
+    """
     if not isinstance(turns, list):
         raise ValueError("conversation must be an ordered list of earlier turns")
     for turn in turns:
