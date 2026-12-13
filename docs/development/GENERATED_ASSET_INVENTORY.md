@@ -1,6 +1,6 @@
 # 생성 자산 목록
 
-2026-12-13 기준으로 `meta-gang/ragang-frontend`의 `18ee2067658c03bb72281dcb87cc8d46c033996a`에서 빌드한 파일입니다.
+2026-12-13 기준으로 커밋 `a69b30e472a5c12fd6a0ff443802c70e42c9c903`의 `frontend/`에서 빌드한 파일입니다.
 
 - `ragang/web/843.54bdf7878d775662b85a.js`
 - `ragang/web/843.54bdf7878d775662b85a.js.LICENSE.txt`
