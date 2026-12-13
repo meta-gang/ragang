@@ -350,7 +350,6 @@ export const english: Readonly<Record<string, string>> = {
   '일부 입력만 평가했습니다. 전체 답변·전체 문서의 평가로 해석하지 마세요.':
     'The check used only part of the answer or source set.',
   '입력 누락·평가 오류 등의 사유 확인': 'See why some checks did not return a score',
-  '작업을 진행하고 있습니다': 'Working',
   '저장된 결과\n': 'Saved results\n',
   '저장된 결과 확인': 'Open saved results',
   '저장된 결과를 확인하거나 결과를 다시 불러오세요. 새 요청을 준비해도 기존 평가는 취소되지 않으며 서버에서 계속 처리될 수 있습니다.':
@@ -378,7 +377,6 @@ export const english: Readonly<Record<string, string>> = {
   주장: 'Claim',
   '주장 ID': 'Claim ID',
   '주장 {0}의 근거': 'Sources for claim {0}',
-  '준비 중': 'Preparing',
   중간: 'Medium',
   지표: 'Metric',
   '지표 · 평가 조건': 'Metric and setup',

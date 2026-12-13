@@ -2,6 +2,25 @@
 
 2026-12-13부터 UI 소스는 이 저장소의 `frontend/`에 있다. 그 전 기록의 커밋은 별도 UI 저장소(`RAG-APP-UI`, 이후 `ragang-frontend`)의 것이다.
 
+## 2026-12-13 안 쓰는 화면 코드 정리
+
+UI 소스는 이 저장소 커밋 `b5c65c8bb7430713f35d0a517d3b1b5aafd5c7c2`의 `frontend/`이다. 새로 복제한 저장소에서 Node 26.10.0으로 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 128개와 타입 검사를 통과했다. 화면 동작은 바꾸지 않았다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `848.2c3b2b1b965bd56c8ef2.js` | `69e79ad9d3d24089d40bd991d4f5e6987486ba9b8892f59fa0f88880998b2300` |
+| `848.2c3b2b1b965bd56c8ef2.js.LICENSE.txt` | `094c09dd9a1c32399df9c83b9eb719dc338e666f67f79d22b22421ab98722ddc` |
+| `848.2c3b2b1b965bd56c8ef2.js.map` | `98c1a8be2ed34b1623f9bcf062825ce08f3a50ef8d73ce2165bc44585624e495` |
+| `index.html` | `db78bbb0adc6db0bc9bf68d838fcdf5d936c7ea0663b81960db6ef2c3bca4c6c` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.52b30ef682c0c8a6651b.js` | `924bc23df1d34e222474b3adea8d3c554d825d16d5be5d838958bd8feb02bc66` |
+| `main.52b30ef682c0c8a6651b.js.map` | `5a5213fa484562c224638a5a07186aac7c7b93ad832dbaada3e51c4e82d07077` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `7b2c75a78cf0e265da47e7a9c84b2a0dc9df33e27e2eb7351280cabe9bf58f73` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-13 판정 모델 확인과 평가 기록 삭제
 
 UI 소스는 이 저장소 커밋 `a643504a1366d80d1cb9011ea03c087ab6ff254a`의 `frontend/`이다. 새로 복제한 저장소에서 Node 26.10.0으로 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 129개와 타입 검사를 통과했다. 실제 `ragang show` 서버와 Chromium에서 꺼진 판정 서버, 없는 API 키, 기록 삭제와 취소, 함께 지우기를 확인했다.

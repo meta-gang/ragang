@@ -65,32 +65,3 @@ class Status:
     def active(self, source: str, destination: str) -> bool:
         """Return whether a link is active."""
         return (source, destination) in self.x_status
-
-    def find_loop_before_mid(self, target_mid: str, dept_mids: list[str]) -> str:
-        """Search downstream of a module for one of the given modules.
-
-        Args:
-            target_mid: Module to start from.
-            dept_mids: Modules to look for.
-
-        Returns:
-            The first module found, or ``None``.
-        """
-        department_ids = set(dept_mids)
-        pending = [target_mid]
-        visited: set[str] = set()
-
-        while pending:
-            current = pending.pop()
-            if current in visited:
-                continue
-            visited.add(current)
-            if current in department_ids:
-                return current
-
-            pending.extend(
-                destination
-                for source, destination in self.flow_graph
-                if source == current and destination not in visited
-            )
-        return None

@@ -107,28 +107,7 @@ test('technical information stays collapsed and retains complete raw identifiers
   assert.doesNotMatch(html, /없는 값/);
 });
 
-test('progress exposes the actual known amount and never invents a percentage while preparing', () => {
-  const { ProgressBar } = loadTS('src/components/ProgressBar/index.tsx');
-  const preparing = renderToStaticMarkup(React.createElement(ProgressBar, { message: '질문을 준비합니다' }));
-  assert.match(preparing, /role="progressbar"/);
-  assert.match(preparing, /aria-valuetext="준비 중"/);
-  assert.doesNotMatch(preparing, /aria-valuenow|NaN|0%/);
-  const running = renderToStaticMarkup(React.createElement(ProgressBar, { progress: 50, message: '평가 중' }));
-  assert.match(running, /aria-valuenow="50"/);
-  assert.match(running, /50%/);
-  const bounded = renderToStaticMarkup(React.createElement(ProgressBar, { progress: 120, message: '완료' }));
-  assert.match(bounded, /aria-valuenow="100"/);
-});
-
-test('shared action and accordion keep native keyboard controls and visible labels', () => {
-  const { IconButton } = loadTS('src/components/Button/index.tsx');
-  const action = renderToStaticMarkup(
-    React.createElement(IconButton, { label: '실행하기', onClick() {}, disabled: true }),
-  );
-  assert.match(action, /type="button"/);
-  assert.match(action, /disabled=""/);
-  assert.match(action, /실행하기/);
-  assert.doesNotMatch(action, /tintcolor|borderradius/);
+test('shared accordion keeps native keyboard controls and visible labels', () => {
   const { Accordion } = loadTS('src/components/Accordion/index.tsx');
   const accordion = renderToStaticMarkup(React.createElement(Accordion, { title: '평가한 질문' }, '실제 결과'));
   assert.match(accordion, /type="button"/);
