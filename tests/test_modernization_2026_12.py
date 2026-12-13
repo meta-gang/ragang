@@ -65,9 +65,9 @@ class LexicalMetricTests(unittest.TestCase):
         analyzed = JaccardSimilarityMetric([], tokenizer="regex").evaluate(query, docs)
         self.assertEqual(legacy.score, 0.0)
         self.assertGreater(analyzed.score, 0.0)
-        self.assertEqual(analyzed.metric_version, "2")
+        self.assertEqual(analyzed.metric_version, "3")
         self.assertIsNone(legacy.metric_version)
-        self.assertEqual(analyzed.scope["lexical_analyzer"], "regex/default-stopwords/v1")
+        self.assertEqual(analyzed.scope["lexical_analyzer"], "regex/default-stopwords/v2")
 
     def test_stopword_only_input_is_not_evaluated_instead_of_zero(self):
         for metric in (KeywordMatchingMetric([], tokenizer="regex"),
@@ -101,14 +101,14 @@ class LexicalMetricTests(unittest.TestCase):
         legacy = attach_evaluator_context(
             JaccardSimilarityMetric([], tokenizer="whitespace").evaluate("a refund", ["refund"]),
             JaccardSimilarityMetric([], tokenizer="whitespace"))
-        self.assertEqual(regex.evaluator["settings"]["lexical_analyzer"], "regex/default-stopwords/v1")
+        self.assertEqual(regex.evaluator["settings"]["lexical_analyzer"], "regex/default-stopwords/v2")
         self.assertNotEqual(regex.evaluator["fingerprint"], legacy.evaluator["fingerprint"])
 
     def test_precision_token_mode_uses_analyzer(self):
         analyzed = PrecisionMetric([], tokenizer="regex", threshold=0.5).evaluate(["환불은 가능"], ["환불 가능"])
         legacy = PrecisionMetric([], tokenizer="whitespace", threshold=0.5).evaluate(["환불은 가능"], ["환불 가능"])
         self.assertEqual((analyzed.score, legacy.score), (1.0, 0.0))
-        self.assertEqual(analyzed.metric_version, "2")
+        self.assertEqual(analyzed.metric_version, "3")
 
 
 class SelectiveGenerationTests(unittest.TestCase):

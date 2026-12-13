@@ -49,7 +49,7 @@ class MetricAuditTests(unittest.TestCase):
             (metric(retrieval.KeywordMatchingMetric, tokenizer="whitespace"), ("a b", ["a a", "b c"]), 75),
             (metric(retrieval.JaccardSimilarityMetric, tokenizer="whitespace"), ("a b", ["a a", "b c"]),
              100 * (1/2 + 1/3) / 2),
-            # Version 2 keeps the same formulas over analyzed content terms.
+            # Version 3 keeps the same formulas over analyzed content terms.
             (metric(retrieval.KeywordMatchingMetric, tokenizer="regex"), ("x y", ["x x", "y z"]), 75),
             (metric(retrieval.JaccardSimilarityMetric, tokenizer="regex"), ("x y", ["x x", "y z"]),
              100 * (1/2 + 1/3) / 2),

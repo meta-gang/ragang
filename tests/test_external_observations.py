@@ -69,7 +69,7 @@ class ExternalObservationTests(unittest.TestCase):
                     for p in records(request)]
 
         expected = [("Context Sufficiency", "binary", "higher", "2"), ("Answer Abstention", "binary", None, "1"),
-                    ("Query Term Coverage", "%", "higher", "2")]
+                    ("Query Term Coverage", "%", "higher", "3")]
         for key in run:
             self.assertEqual(identities(key), expected)
         for key, reason in (("missing", "insufficient_input"), ("malformed", "invalid_judge_output"),

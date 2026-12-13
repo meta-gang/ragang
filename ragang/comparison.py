@@ -340,8 +340,11 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
         before, after = baseline["metrics"].get(key, dict(empty_metric)), candidate["metrics"].get(key, dict(empty_metric))
         paired_before, paired_after = [], []
         evaluator_mismatch = legacy = False
+        not_evaluated = {"baseline": 0, "candidate": 0}
         for first_metrics, second_metrics in pair_metrics:
             first_values, second_values = first_metrics.get(key, []), second_metrics.get(key, [])
+            for side, values in (("baseline", first_values), ("candidate", second_values)):
+                not_evaluated[side] += not values or _valid_score(values[-1]) is None
             if not first_values or not second_values:
                 continue
             identities = [{_evaluator_identity(p) for p in values} for values in (first_values, second_values)]
@@ -376,7 +379,7 @@ def compare_runs(baseline_states: dict[str, dict], candidate_states: dict[str, d
             "stage": stage, "module": module, "metric": metric, "unit": unit,
             "baseline": before, "candidate": after,
             "delta": (round(delta, 6) or delta) if delta is not None else None,
-            "paired": {"evaluated": count,
+            "paired": {"evaluated": count, "excluded": len(pairs) - count, "not_evaluated": not_evaluated,
                        "baseline_mean": _score_mean(paired_before) if comparable else None,
                        "candidate_mean": _score_mean(paired_after) if comparable else None,
                        "coverage": count / len(pairs) if pairs else None,

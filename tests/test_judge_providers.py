@@ -87,7 +87,7 @@ class ProviderSelectionTests(unittest.TestCase):
 
     def test_install_options_report_download_sizes(self):
         options = {o["extra"]: o for o in install_options()}
-        self.assertEqual(set(options), {"ragas", "ragchecker", "api"})
+        self.assertEqual(set(options), {"ko", "multilingual", "ragas", "ragchecker", "api"})
         self.assertGreater(options["ragchecker"]["download_gb"], 1)
         self.assertIn("ragang[ragas]", options["ragas"]["command"])
 

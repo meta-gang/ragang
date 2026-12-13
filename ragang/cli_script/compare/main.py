@@ -54,6 +54,13 @@ def _run_time_label(run_key: str, states: dict) -> str:
         return '시각 정보 없음'
 
 
+def _print_excluded(paired: dict) -> None:
+    if paired["excluded"]:
+        missing = paired["not_evaluated"]
+        print(f"    제외한 질문 {paired['excluded']}개"
+              f" (미평가: 기준 실행 {missing['baseline']}개, 비교 실행 {missing['candidate']}개)")
+
+
 def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
     print(f"기준 실행: {baseline_label}")
     print(f"비교 실행: {candidate_label}")
@@ -74,6 +81,7 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
     for metric in report["metrics"]:
         if metric["delta"] is None:
             print(f"[{metric['module']}] {metric['metric']}: 비교할 공통 유효 평가가 없거나 평가 조건이 다릅니다.")
+            _print_excluded(metric['paired'])
             continue
         paired = metric['paired']
         print(
@@ -82,6 +90,7 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
             f"(차이 {metric['delta']:+g} {metric['unit']}; "
             f"공통 유효 표본 {paired['evaluated']}개)"
         )
+        _print_excluded(paired)
         counts = paired.get('difference_counts')
         if counts:
             print(f"    질문별: 비교 실행이 높음 {counts['candidate_higher']} · 낮음 {counts['candidate_lower']}"
