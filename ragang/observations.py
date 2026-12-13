@@ -147,7 +147,7 @@ def _digest(value) -> str:
 
 
 class ObservationEvaluator:
-    def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path, storage: str = "auto", selection=None, source_key=None):
+    def __init__(self, flow_id: str, metrics: list[BaseMetric], *, project_root: Path, storage: str = "auto", selection=None, source_key=None, carried=None):
         self.flow_id = flow_id
         self.project_root = Path(project_root)
         self._history_path = history_path(flow_id, self.project_root)
@@ -162,6 +162,8 @@ class ObservationEvaluator:
         self.selection_store = SelectionStore(self.project_root, flow_id)
         self.fixed_selection = selection
         self.source_key = source_key
+        # Earlier results of the same saved answers, shown next to a re-scored selection.
+        self.carried = carried or {}
         self.metrics = list(metrics)
         if not self.metrics and not (selection or self.selection_store.read()).metrics:
             raise ValueError("Supply observation metrics or select dashboard metrics for this flow")
@@ -284,6 +286,9 @@ class ObservationEvaluator:
                     result = unscored_metric(metric, error=exc, parameter_binding_version=_BINDING)
             performances.append(result)
         performances.extend(evaluate_selected(selection.rules, row))
+        fresh = len(performances)
+        rescored = {p.metric for p in performances}
+        performances.extend(p for p in self.carried.get(row["request_id"], ()) if p.metric not in rescored)
         duration = time.monotonic() - start
         state.save_snapshots(Packet("observed", data, {}, performances, None, terminal=True,
                                     evaluator_time=duration))
@@ -292,7 +297,10 @@ class ObservationEvaluator:
         status = row["status"]
         state.execution_summary = {"success": status == "completed" if status else None, "terminated": status == "failed",
                                    "termination_reason": {"completed": "answer", "failed": "service_error"}.get(status)}
-        state.evaluation_summary = {"attempted": len(performances), "evaluated": sum(p.did_eval for p in performances),
-                                    "not_evaluated": sum(not p.did_eval for p in performances)}
+        # Counts describe this evaluation only; earlier results are reported separately.
+        state.evaluation_summary = {"attempted": fresh, "evaluated": sum(p.did_eval for p in performances[:fresh]),
+                                    "not_evaluated": sum(not p.did_eval for p in performances[:fresh])}
+        if len(performances) > fresh:
+            state.evaluation_summary["carried_over"] = len(performances) - fresh
         state.diagnosis = diagnose_state(state)
         return state

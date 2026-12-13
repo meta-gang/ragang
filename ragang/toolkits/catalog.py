@@ -61,4 +61,22 @@ def package_version(name):
 
 def catalog():
     return [dict(key=m.key, name=m.name, inputs=m.inputs, judge=m.judge,
-                 library=m.library, installed=package_version(m.library) is not None) for m in METRICS.values()]
+                 library=m.library, installed=package_version(m.library) is not None, extra=m.library) for m in METRICS.values()]
+
+
+# Download sizes measured with `pip download` on Linux x86_64, Python 3.13 (2026-12-13), beyond the
+# 0.18 GB that `pip install ragang` already downloads. Installed size on disk is larger.
+INSTALL_OPTIONS = (
+    dict(extra="ragas", libraries=("ragas",), download_gb=0.11,
+         note="Ragas metrics. Ragas usage analytics are turned off by RAGANG."),
+    dict(extra="ragchecker", libraries=("ragchecker", "refchecker"), download_gb=3.2,
+         note="RAGChecker metrics. About 3.0 GB of this is PyTorch with NVIDIA CUDA libraries."),
+    dict(extra="api", libraries=("anthropic",), download_gb=0.01,
+         note="Official Anthropic SDK for Claude judges. OpenAI and Gemini judges need no extra package."),
+)
+
+
+def install_options():
+    return [dict(extra=o["extra"], command=f'pip install "ragang[{o["extra"]}]"', download_gb=o["download_gb"],
+                 installed=all(package_version(name) is not None for name in o["libraries"]), note=o["note"])
+            for o in INSTALL_OPTIONS]
