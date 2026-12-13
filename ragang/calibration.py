@@ -10,9 +10,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from ragang.conversation import CONVERSATION_VERSION, validate_conversation
+from ragang.judge_availability import FORMAT_UNSUPPORTED, REQUEST_REJECTED, JudgeRequestError, chat_answer
+from ragang.metrics.builtin._validation import parse_judge_json
 from ragang.metrics.builtin.e2e.llm_based import AnswerAbstentionMetric
 from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
 from ragang.metrics.builtin.retriever.llm_based import ContextSufficiencyMetric
+from ragang.structured_output import MODES, matches_schema, request_options
 
 
 class _Outcome:
@@ -214,35 +217,98 @@ def validate_loopback_endpoint(endpoint):
         raise ValueError("Invalid judge port")
 
 
-class LoopbackJudge:
-    """A local OpenAI-compatible server with greedy decoding and no redirects or proxies."""
+# Form of structured output that worked, by address and model, so that a new judge does not search again.
+_KNOWN_MODES: dict[tuple[str, str], str] = {}
 
-    def __init__(self, endpoint, model, *, max_tokens=384):
+
+class LoopbackJudge:
+    """A local OpenAI-compatible server with greedy decoding and no redirects or proxies.
+
+    The first structured request finds a form of structured output that the server accepts. Later
+    requests reuse it.
+    """
+
+    def __init__(self, endpoint, model, *, max_tokens=384, rediscover=False):
+        """Prepare the connection. No request is sent.
+
+        Args:
+            endpoint: Loopback base URL, such as ``http://127.0.0.1:8080/v1``.
+            model: Model name to request.
+            max_tokens: Output limit per request.
+            rediscover: Whether to ignore the form of structured output that worked earlier.
+
+        Raises:
+            ValueError: If the address is not a plain loopback URL.
+        """
         validate_loopback_endpoint(endpoint)
         self.max_tokens = max_tokens
         self.url = endpoint.rstrip("/") + "/chat/completions"
         self.model = model
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=120)
+        # Private, because public attributes belong to the evaluator configuration.
+        self._known = None if rediscover else _KNOWN_MODES.get((self.url, model))
+        self._mode = None
+
+    @property
+    def structured_output(self):
+        """Form of structured output in use, or ``None`` before the first structured answer."""
+        return self._mode
 
     def request(self, prompt, query):
-        """Send a prompt and return ``{"text": ...}``, or ``{"error": ...}`` for a cut-off answer."""
+        """Send a prompt and return ``{"text": ...}``, or ``{"error": ...}`` for an incomplete answer.
+
+        Raises:
+            JudgeRequestError: If the server rejected the request or is not OpenAI-compatible.
+            httpx.TransportError: If the server cannot be reached.
+        """
         return self._request(prompt, query)
 
     def request_json(self, prompt, query, schema):
-        """Like ``request``, with the answer constrained to a JSON schema."""
-        return self._request(prompt, query, response_format={
-            "type": "json_schema", "json_schema": {"name": "ragang_result", "strict": True, "schema": schema}})
+        """Like ``request``, with an answer that satisfies a JSON schema.
+
+        An answer that does not satisfy it is returned as ``{"error": "invalid_structured_output"}``.
+        """
+        rejection = None
+        ignored = False
+        # Stable sort: the form that worked earlier comes first, the rest stay from strong to weak.
+        for mode in [self._mode] if self._mode else sorted(MODES, key=lambda name: name != self._known):
+            system, options = request_options(mode, prompt, schema)
+            try:
+                answer = self._request(system, query, **options)
+            except JudgeRequestError as exc:
+                # A context or model problem stays the same in every form. A server error is retried only
+                # when its text names the form: llama-cpp-python reports an unknown form as HTTP 500.
+                if self._mode or exc.problem.kind not in (FORMAT_UNSUPPORTED, REQUEST_REJECTED):
+                    raise
+                rejection = rejection or exc
+                continue
+            if "error" in answer:
+                return answer
+            if self._satisfies(answer["text"], schema):
+                # Only a valid answer proves that the server understood the form.
+                self._mode = _KNOWN_MODES[self.url, self.model] = mode
+                return answer
+            ignored = True
+            if self._mode or mode != "json_object_schema":
+                break
+            # Some servers accept json_object but ignore the schema next to it.
+        if ignored:
+            return {"error": "invalid_structured_output"}
+        raise rejection
+
+    @staticmethod
+    def _satisfies(text, schema):
+        try:
+            return matches_schema(parse_judge_json(text), schema)
+        except ValueError:
+            return False
 
     def _request(self, prompt, query, **options):
         response = self.client.post(self.url, json={
             "model": self.model, "temperature": 0, "seed": 0, "max_tokens": self.max_tokens,
             "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": query}], **options,
         })
-        response.raise_for_status()
-        choice = response.json()["choices"][0]
-        if choice.get("finish_reason") not in ("stop", None):
-            return {"error": "incomplete_completion"}
-        return {"text": choice["message"]["content"]}
+        return chat_answer(response, (prompt, query))
 
     def close(self):
         """Close the HTTP client."""

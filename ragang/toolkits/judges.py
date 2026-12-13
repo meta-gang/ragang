@@ -13,16 +13,20 @@ from copy import deepcopy
 from dataclasses import dataclass
 import os
 import threading
+import time
 
 import httpx
 
 from ragang.calibration import LoopbackJudge
-from ragang.judge_availability import CREDENTIALS, UNREACHABLE, JudgeUnavailable, outage_kind
+from ragang.judge_availability import (
+    CREDENTIALS, UNREACHABLE, JudgeProblem, JudgeRequestError, JudgeUnavailable, chat_answer, classify_problem,
+)
 
 
 JUDGE_NOTICE = {
-    "ko": "모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요.",
-    "en": "These results were judged by a model and may be inaccurate. Please review them.",
+    "ko": "모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요. 정확도는 판정 모델의 성능에 따라 달라져요.",
+    "en": "These results were judged by a model and may be inaccurate. Please review them. "
+          "Their accuracy depends on the judge model.",
 }
 
 
@@ -74,21 +78,9 @@ _lock = threading.Lock()
 
 
 class JudgeCredentialsMissing(RuntimeError):
-    """Raised when a cloud judge has no credential or rejects it."""
+    """Raised when a cloud judge has no credential. The message is the provider key."""
 
-    outage_kind = CREDENTIALS
-
-
-class JudgeRequestError(RuntimeError):
-    """The provider did not complete a request; the metric stays not evaluated.
-
-    Attributes:
-        outage_kind: Reason from ``ragang.judge_availability`` when the provider was unavailable.
-    """
-
-    def __init__(self, message="", outage_kind=None):
-        super().__init__(message)
-        self.outage_kind = outage_kind
+    problem = JudgeProblem(CREDENTIALS)
 
 
 def set_session_key(provider, api_key):
@@ -182,13 +174,7 @@ class OpenAICompatibleJudge:
         if self.provider.seed is not None:
             body["seed"] = self.provider.seed
         response = self.client.post("chat/completions", json=body)
-        if response.status_code in (401, 403):
-            raise JudgeCredentialsMissing(self.provider.key)
-        response.raise_for_status()
-        choice = response.json()["choices"][0]
-        if choice.get("finish_reason") not in ("stop", None):
-            return {"error": "incomplete_completion"}
-        return {"text": choice["message"].get("content")}
+        return chat_answer(response, (prompt, query))
 
     def close(self):
         """Close the HTTP client."""
@@ -230,10 +216,9 @@ class AnthropicJudge:
             message = self.client.messages.create(
                 model=self.model, max_tokens=self.provider.max_tokens, system=prompt,
                 messages=[{"role": "user", "content": query}], extra_body=extra_body or None)
-        except self._anthropic.AuthenticationError:
-            raise JudgeCredentialsMissing(self.provider.key) from None
         except (self._anthropic.APIStatusError, self._anthropic.APIConnectionError) as exc:
-            raise JudgeRequestError(type(exc).__name__, outage_kind(exc) or outage_kind({"error": type(exc).__name__})) from None
+            # The provider's message can quote the request, so only the classified cause is kept.
+            raise JudgeRequestError(classify_problem(exc, (prompt, query)) or JudgeProblem(UNREACHABLE)) from None
         except TypeError as exc:
             # The SDK raises TypeError when no credential can be resolved.
             if "authentication" in str(exc).lower() or "api_key" in str(exc).lower():
@@ -260,11 +245,23 @@ class _Closing:
         self.judge.close()
 
 
-def open_judge(selection, max_tokens):
-    """A context manager that yields a judge with ``request_json(prompt, query, schema)``."""
+def open_judge(selection, max_tokens, *, rediscover=False):
+    """Open the selected judge.
+
+    Args:
+        selection: Judge settings.
+        max_tokens: Output limit of a local judge.
+        rediscover: Whether a local judge searches for the supported form of structured output again.
+
+    Returns:
+        A context manager that yields a judge with ``request_json(prompt, query, schema)``.
+
+    Raises:
+        JudgeCredentialsMissing: If a cloud provider has no key.
+    """
     provider = PROVIDERS[selection.provider]
     if not provider.remote:
-        return LoopbackJudge(selection.endpoint, selection.model, max_tokens=max_tokens)
+        return LoopbackJudge(selection.endpoint, selection.model, max_tokens=max_tokens, rediscover=rediscover)
     api_key = _credential(provider)
     if provider.key == "anthropic":
         return _Closing(AnthropicJudge(provider, selection.model, api_key))
@@ -297,3 +294,53 @@ def check_judge(selection, *, timeout=5):
             client.get(selection.endpoint.rstrip("/") + "/models")
     except httpx.HTTPError:
         raise JudgeUnavailable(UNREACHABLE) from None
+
+
+_PROBE_SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"],
+                 "additionalProperties": False}
+
+
+def probe_judge(selection):
+    """Send one tiny structured request to learn whether a judge can be used.
+
+    Args:
+        selection: Judge settings. The metrics are ignored.
+
+    Returns:
+        ``seconds`` for the request, ``structured_output`` with the form in use, and ``model_listed``:
+        whether a local server lists the model name, or ``None`` when that is unknown.
+
+    Raises:
+        JudgeUnavailable: If the judge cannot be used, with the cause.
+    """
+    provider = PROVIDERS[selection.provider]
+    listed = None
+    try:
+        if not provider.remote:
+            listed = _model_listed(selection)
+        with open_judge(selection, provider.max_tokens, rediscover=True) as judge:
+            start = time.monotonic()
+            answer = judge.request_json("Connection test. Reply with the JSON object {\"ok\": true}.", "ping", _PROBE_SCHEMA)
+            seconds = time.monotonic() - start
+            mode = getattr(judge, "structured_output", "json_schema")
+    except (ImportError, ModuleNotFoundError):
+        raise
+    except Exception as exc:
+        problem = classify_problem(exc)
+        if problem is None:
+            raise
+        raise JudgeUnavailable(problem) from None
+    if problem := classify_problem(answer):
+        raise JudgeUnavailable(problem)
+    return {"seconds": round(seconds, 2), "structured_output": mode, "model_listed": listed}
+
+
+def _model_listed(selection):
+    """Whether a local server lists the model. Some servers answer any name with the model they loaded."""
+    with httpx.Client(trust_env=False, follow_redirects=False, timeout=5) as client:
+        response = client.get(selection.endpoint.rstrip("/") + "/models")
+    try:
+        names = {item["id"] for item in response.json()["data"]}
+    except (ValueError, KeyError, TypeError):
+        return None
+    return bool({selection.model, selection.model + ":latest"} & names) if names else None

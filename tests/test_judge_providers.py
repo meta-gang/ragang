@@ -124,8 +124,9 @@ class OpenAICompatibleJudgeTests(unittest.TestCase):
 
     def test_rejected_key_and_truncation_are_not_scores(self):
         judge = self.judge("openai", lambda r: httpx.Response(401, json={}))
-        with self.assertRaises(judges.JudgeCredentialsMissing):
+        with self.assertRaises(judges.JudgeRequestError) as caught:
             judge.request_json("p", "q", SCHEMA)
+        self.assertEqual(caught.exception.problem.kind, "judge_credentials_rejected")
         judge = self.judge("openai", lambda r: httpx.Response(200, json={
             "choices": [{"finish_reason": "length", "message": {"content": "{"}}]}))
         self.assertEqual(judge.request_json("p", "q", SCHEMA), {"error": "incomplete_completion"})
@@ -170,7 +171,7 @@ class AnthropicJudgeTests(unittest.TestCase):
                          {"error": "refusal"})
         self.assertEqual(self.judge(lambda r, lib: self.message("max_tokens", [{"type": "text", "text": "{"}], lib))
                          .request_json("p", "q", SCHEMA), {"error": "incomplete_completion"})
-        with self.assertRaises(judges.JudgeCredentialsMissing):
+        with self.assertRaisesRegex(judges.JudgeRequestError, "rejected the API key"):
             self.judge(lambda r, lib: lib.Response(401, json={"type": "error", "error": {
                 "type": "authentication_error", "message": "invalid"}})).request_json("p", "q", SCHEMA)
         with self.assertRaises(judges.JudgeRequestError):
@@ -261,6 +262,8 @@ class DashboardMessageTests(unittest.TestCase):
             self.assertTrue(key_reply["credentials"]["anthropic"]["configured"])
             self.assertFalse(rejected["ok"])
             self.assertNotIn(FAKE_KEY, json.dumps(ws.sent))
-            self.assertEqual(payload["judge_notice"]["ko"], "모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요.")
+            self.assertTrue(payload["judge_notice"]["ko"].startswith(
+                "모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요."))
+            self.assertIn("판정 모델의 성능", payload["judge_notice"]["ko"])
             self.assertEqual({p["key"] for p in payload["providers"]}, {"local", "openai", "anthropic", "gemini"})
             self.assertIn("download_gb", payload["install"][0])

@@ -69,6 +69,8 @@ export function normalizeMetric(performance: any, fallbackName = 'Unknown'): Met
             failure: {
               type: string(failure.type, 'not_evaluated'),
               ...(typeof failure.reason_code === 'string' ? { reasonCode: failure.reason_code } : {}),
+              ...(typeof failure.http_status === 'number' ? { httpStatus: failure.http_status } : {}),
+              ...(typeof failure.server_message === 'string' ? { serverMessage: failure.server_message } : {}),
               message: string(failure.message, t('평가 실패 상세를 읽을 수 없습니다.')),
             },
           }

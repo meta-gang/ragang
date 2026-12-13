@@ -18,7 +18,7 @@ from ragang.core.utils.observation_store import open_observations
 from ragang.toolkits.selection import SelectionStore
 from ragang.toolkits.scoring import evaluate_selected
 from ragang.diagnostics import diagnose_state
-from ragang.judge_availability import MESSAGES, UNREACHABLE, JudgeUnavailable, note_judge_problem, watch_judge
+from ragang.judge_availability import OUTAGES, UNREACHABLE, JudgeUnavailable, note_judge_problem, watch_judge
 from ragang.evaluator import attach_evaluator_context, evaluator_provenance, unscored_metric
 
 
@@ -330,7 +330,7 @@ class ObservationEvaluator:
             performances.append(result)
         with watch_judge() as outages:
             selected = evaluate_selected(selection.rules, row)
-        if outages and any((result.failure or {}).get("type") in MESSAGES for result in selected):
+        if outages and any((result.failure or {}).get("type") in OUTAGES for result in selected):
             raise JudgeUnavailable(outages[0])
         performances.extend(selected)
         fresh = len(performances)

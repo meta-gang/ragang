@@ -3,7 +3,7 @@
 import json
 import re
 import numpy as np
-from ragang.judge_availability import note_judge_problem
+from ragang.judge_availability import forget_judge_problem, last_judge_problem, note_judge_problem
 from ragang.core.bases.datas.performance import Performance
 
 
@@ -45,8 +45,12 @@ def judge_failure(metric, unit, *, malformed=False, direction=None, metric_versi
     Returns:
         The unscored result.
     """
-    failure = ({"type": "invalid_judge_output", "message": "The judge response did not match the metric's required format."}
-               if malformed else {"type": "judge_adapter_error", "message": "The judge adapter did not return usable text."})
+    if malformed:
+        failure = {"type": "invalid_judge_output", "message": "The judge response did not match the metric's required format."}
+    elif problem := last_judge_problem():
+        failure = problem.failure()
+    else:
+        failure = {"type": "judge_adapter_error", "message": "The judge adapter did not return usable text."}
     return Performance(metric=metric, unit=unit, _eval=False, failure=failure,
                        direction=direction, metric_version=metric_version, scope=scope)
 
@@ -95,13 +99,14 @@ def pairwise_cosine_mean(unit_vectors):
 
 def judge_text(adapter, prompt, query, *, schema=None):
     """Return usable text from the legacy judge contract without logging its payload."""
+    forget_judge_problem()
     if adapter is None:
         return None
     try:
         structured_request = getattr(adapter, "request_json", None) if schema is not None else None
         response = structured_request(prompt, query, schema) if callable(structured_request) else adapter.request(prompt, query)
     except Exception as error:
-        note_judge_problem(error)
+        note_judge_problem(error, (prompt, query))
         return None
     if isinstance(response, dict) and "error" not in response and valid_text(response.get("text")):
         return response["text"]

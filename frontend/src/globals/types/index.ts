@@ -13,7 +13,13 @@ export type MetricScore = {
   didEval: boolean; // True only when the evaluation actually succeeded.
   unit: string; // Unit or range declared by the backend. Never converted to a percentage.
   evaluator?: Record<string, any>;
-  failure?: { type?: string; message?: string; reasonCode?: string } | null;
+  failure?: {
+    type?: string;
+    message?: string;
+    reasonCode?: string;
+    httpStatus?: number;
+    serverMessage?: string;
+  } | null;
   evidence?: {
     claim_id?: string;
     claim?: string;

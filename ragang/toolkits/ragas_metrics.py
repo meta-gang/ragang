@@ -6,7 +6,7 @@ from ragas import _analytics
 from ragas.llms.base import InstructorBaseRagasLLM
 
 from ragang.metrics.builtin._validation import parse_judge_json
-from ragang.toolkits.scoring import invalid_output, text_present
+from ragang.toolkits.scoring import answer_text, invalid_output, text_present
 
 
 # Ragas caches its opt-out check; clear it in case Ragas was imported before RAGANG set it.
@@ -36,8 +36,9 @@ class StructuredJudge(InstructorBaseRagasLLM):
         response = self.client.request_json(
             "Follow the evaluation task and return the required JSON. Keep statement wording when assigning verdicts.",
             prompt, response_model.model_json_schema())
+        text = answer_text(response)
         try:
-            result = response_model.model_validate(parse_judge_json(response.get("text")), strict=True)
+            result = response_model.model_validate(parse_judge_json(text), strict=True)
             items = getattr(result, "classifications", None)
             if items is None:
                 items = result.statements

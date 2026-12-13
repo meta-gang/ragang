@@ -130,7 +130,7 @@ class SelectiveGenerationTests(unittest.TestCase):
                 self.assertFalse(failed.did_eval)
                 self.assertEqual(failed.failure["type"], "invalid_judge_output")
         adapter_error = ContextSufficiencyMetric([], llm_adapter=ConstantLLMAdapter({"error": "Timeout"}))
-        self.assertEqual(adapter_error.evaluate("q", ["d"]).failure["type"], "judge_adapter_error")
+        self.assertEqual(adapter_error.evaluate("q", ["d"]).failure["type"], "judge_timeout")
         self.assertEqual(ContextSufficiencyMetric([]).evaluate("q", []).failure["type"], "insufficient_input")
         with self.assertRaises(ValueError):
             ContextSufficiencyMetric([], max_docs=0)

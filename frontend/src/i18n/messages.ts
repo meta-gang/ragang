@@ -653,12 +653,44 @@ export const english: Readonly<Record<string, string>> = {
   '이 실행의 질문, 답변, 문서와 점수를 모두 지웁니다.':
     'This deletes the questions, answers, documents and scores of this run.',
   '지운 기록은 되돌릴 수 없습니다.': 'A deleted run cannot be restored.',
-  '판정 모델 서버에 연결할 수 없습니다. 서버가 켜져 있는지, 주소와 모델 이름이 맞는지 확인하세요.':
-    'The judge server cannot be reached. Check that it is running and that its address and model name are correct.',
-  '판정 모델의 API 키가 없거나 거절되었습니다. 키를 다시 입력하세요.':
-    'The judge API key is missing or was rejected. Enter the key again.',
-  '판정 모델 서버가 제때 응답하지 않았습니다. 잠시 뒤 다시 시도하세요.':
-    'The judge server did not answer in time. Try again later.',
+  '판정 모델 서버에 연결할 수 없습니다. 서버가 켜져 있는지, 주소가 맞는지 확인하세요.':
+    'The judge server could not be reached. Check that it is running and that its address is right.',
+  '판정 모델의 API 키가 없습니다. 지표 선택 화면에서 키를 입력하세요.':
+    'The judge API key is missing. Enter it in the metric selection.',
+  '판정 모델 서버가 API 키나 권한을 거절했습니다. 키와 계정을 확인하세요.':
+    'The judge server rejected the API key or its permissions. Check the key and the account.',
+  '판정 모델 서버가 제때 응답하지 않았습니다. 서버 부하를 확인하거나 더 작은 모델을 쓰세요.':
+    'The judge server did not answer in time. Check its load, or use a smaller model.',
+  '사용량 제한 때문에 요청이 거절되었습니다. 잠시 기다리거나 계정의 한도를 확인하세요.':
+    "The judge server refused the request because of a usage limit. Wait, or check the account's quota.",
+  '서버에 이 모델이 없습니다. 모델 이름과 모델이 올라와 있는지 확인하세요.':
+    'The judge server does not have this model. Check the model name and that the model is loaded.',
+  '서버는 응답했지만 이 주소에는 아무것도 없습니다. 보통 /v1로 끝나는 주소와 모델 이름을 확인하세요.':
+    'The judge server answered, but found nothing at this address. Check the address, which usually ends in /v1, and the model name.',
+  '이 주소의 서버는 OpenAI 호환 형식으로 답하지 않습니다. 포트와 주소를 확인하세요.':
+    'The address answered, but not like an OpenAI-compatible server. Check the port and the address, which usually ends in /v1.',
+  '이 서버는 지표에 필요한 구조화 출력(response_format)을 지원하지 않습니다. 서버를 업데이트하거나 다른 서버를 쓰세요.':
+    'The judge server does not support structured output (response_format), which this metric needs. Update the server or use another one.',
+  '요청이 판정 모델의 문맥 길이보다 깁니다. 서버의 문맥 길이를 늘리거나 더 긴 문맥을 지원하는 모델을 쓰세요.':
+    'The request is longer than the context of the judge model. Start the server with a larger context, or use a model with a longer one.',
+  '판정 모델 서버가 요청을 거절했습니다.': 'The judge server rejected the request.',
+  '판정 모델 서버가 요청을 처리하다 실패했습니다. 서버 로그를 확인하세요.':
+    "The judge server failed while it processed the request. Check the server's log.",
+  '판정 모델의 답이 길이 제한에서 잘렸습니다. 문맥 길이를 늘리거나 긴 추론 없이 답하는 모델을 쓰세요.':
+    "The judge's answer was cut off at the length limit. Use a larger context, or a model that answers without long reasoning.",
+  '판정 모델이 이 요청에 답하지 않겠다고 했습니다.': 'The judge model declined to answer this request.',
+  '판정 모델이 답했지만 필요한 형식이 아닙니다. 더 큰 모델이 형식을 잘 지킵니다.':
+    'The judge answered, but not in the required format. A larger model follows the format more reliably.',
+  '판정 모델:': 'Judge model:',
+  '판정 서버 응답:': 'Judge server reply:',
+  '연결을 확인하지 못했습니다.': 'The connection could not be checked.',
+  '연결 확인': 'Check connection',
+  '판정 모델에 짧은 요청을 보내고 있습니다…': 'Sending a short request to the judge\u2026',
+  '짧은 요청 한 번으로 서버, 모델 이름, 응답 형식을 확인합니다.':
+    'Sends one short request to check the server, the model name and the response format.',
+  '연결되었습니다. 응답 시간 {0}초, 응답 형식 {1}': 'Connected. Answered in {0} s, response format {1}',
+  '서버의 모델 목록에 이 이름이 없습니다. 서버가 이미 올린 다른 모델로 답했을 수 있습니다.':
+    'The server does not list this name. It may have answered with another model that it loaded.',
   '평가하지 못한 요청 {0}건은 기록하지 않았습니다. 다시 평가하면 이어서 진행합니다.':
     '{0} {0|request was|requests were} not scored and not saved. Evaluate again to continue.',
   '평가 기록은 만들지 않았습니다.': 'No run was saved.',

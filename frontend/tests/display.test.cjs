@@ -14,7 +14,7 @@ const metric = (fingerprint = 'opaque-config-a') => ({
     implementation: 'opaque-source-class',
     implementation_fingerprint: 'opaque-implementation',
     fingerprint,
-    adapters: [{ role: 'llm', model: 'opaque-model', implementation_fingerprint: 'opaque-adapter' }],
+    adapters: [{ role: 'llm', model: 'local-judge', implementation_fingerprint: 'opaque-adapter' }],
   },
 });
 const withoutTechnical = (html) => html.replace(/<details[^>]*data-technical-details[^>]*>[\s\S]*?<\/details>/g, '');
@@ -115,6 +115,7 @@ test('metric evidence keeps zero and units visible while raw provenance is in cl
   assert.doesNotMatch(html, /<details[^>]*open/);
   const primary = withoutTechnical(html);
   assert.doesNotMatch(primary, /opaque-|fingerprint|config:/);
+  assert.match(primary, /판정 모델: <strong>local-judge<\/strong>/);
   assert.match(primary, /주장 1/);
   assert.match(primary, /근거 문서 1/);
   assert.match(primary, /높을수록 좋음/);
