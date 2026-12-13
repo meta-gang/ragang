@@ -7,14 +7,14 @@ from hashlib import sha256
 from math import isfinite
 from numbers import Real
 
-import httpx
-
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.performance import Performance
 from ragang.evaluator import attach_evaluator_context, unscored_metric
-from ragang.judge_availability import CREDENTIALS, MESSAGES, TIMEOUT, JudgeUnavailable, note_judge_problem
+from ragang.judge_availability import (
+    INVALID_OUTPUT, MESSAGES, TIMEOUT, JudgeRequestError, JudgeUnavailable, classify_problem, note_judge_problem,
+)
 from ragang.toolkits.catalog import METRICS, package_version
-from ragang.toolkits.judges import PROVIDERS, JudgeCredentialsMissing, JudgeRequestError, open_judge
+from ragang.toolkits.judges import PROVIDERS, JudgeCredentialsMissing, open_judge
 
 
 BINDING = "toolkit-sample-v1"
@@ -40,7 +40,21 @@ def missing(message, reason_code=None):
 
 def invalid_output():
     """Return the error for an unusable judge answer."""
-    return MeasurementError("invalid_judge_output", "The evaluator returned an incomplete or invalid judgment.")
+    return MeasurementError(INVALID_OUTPUT, MESSAGES[INVALID_OUTPUT])
+
+
+def answer_text(response):
+    """Return the text of a judge answer.
+
+    Raises:
+        JudgeRequestError: If the answer was cut off, refused or in the wrong format.
+        MeasurementError: If the judge returned no text.
+    """
+    if problem := classify_problem(response):
+        raise JudgeRequestError(problem)
+    if not text_present(response.get("text")):
+        raise invalid_output()
+    return response["text"]
 
 
 def text_present(value):
@@ -157,30 +171,27 @@ def evaluate_selected(rules, row):
                 if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value) or not 0 <= value <= 1:
                     raise invalid_output()
                 result = Performance(value, rule.result_unit, spec.name, evidence=evidence,
-                                     direction=spec.direction, metric_version=rule.metric_version)
+                                     direction=spec.direction, metric_version=rule.metric_version,
+                                     scope={"structured_output": getattr(judge, "structured_output", None)} if spec.judge else None)
                 result = attach_evaluator_context(result, rule, parameter_binding_version=BINDING)
             except Exception as exc:
+                reply = {}
                 if isinstance(exc, MeasurementError):
                     kind, message = exc.kind, str(exc)
-                elif isinstance(exc, JudgeCredentialsMissing):
-                    note_judge_problem(exc)
-                    down = CREDENTIALS
-                    env = " or ".join(PROVIDERS[str(exc)].key_env)
-                    kind, message = "judge_credentials_missing", f"Enter your API key for the judge, or set {env}."
                 elif isinstance(exc, (ImportError, ModuleNotFoundError)):
                     extra = "api" if getattr(exc, "name", None) == "anthropic" else spec.library
                     kind, message = "evaluator_dependency_missing", f"Install the RAGANG {extra} extra in the evaluator environment."
-                elif kind := note_judge_problem(exc):
-                    message = MESSAGES[kind]
-                    # A timeout may concern this metric only. The others stop the rest of the sample.
-                    down = kind if kind != TIMEOUT else None
-                elif isinstance(exc, (httpx.HTTPError, JudgeRequestError)):
-                    where = "Check the model name and your API account." if rule._selection.provider != "local" \
-                        else "Check the model and its address."
-                    kind, message = "judge_adapter_error", f"The judge did not complete the request. {where}"
+                elif problem := note_judge_problem(exc):
+                    kind, message, reply = problem.kind, problem.message, problem.context()
+                    if isinstance(exc, JudgeCredentialsMissing):
+                        env = " or ".join(PROVIDERS[str(exc)].key_env)
+                        message = f"Enter your API key for the judge, or set {env}."
+                    # A timeout may concern this metric only. The other outages stop the rest of the sample.
+                    if problem.outage and kind != TIMEOUT:
+                        down = problem
                 else:
                     kind, message = "evaluator_error", f"{spec.name} could not complete the calculation ({type(exc).__name__})."
-                failure = {"type": kind, "message": message}
+                failure = {"type": kind, "message": message, **reply}
                 if isinstance(exc, MeasurementError) and exc.reason_code:
                     failure["reason_code"] = exc.reason_code
                 result = unscored_metric(rule, parameter_binding_version=BINDING, failure=failure)

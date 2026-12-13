@@ -111,7 +111,7 @@ def _replay(root, flow_id, history_key, selection):
         raise outage
     result = dict(run_id=worker.run_id(release, config_id), requests=len(states), saved=saved)
     if outage:
-        result.update(skipped=skipped, code=outage.kind)
+        result.update(skipped=skipped, code=outage.kind, **outage.problem.context())
     return result
 
 

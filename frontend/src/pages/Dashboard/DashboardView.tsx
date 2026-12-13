@@ -4,7 +4,7 @@ import { TechnicalDetails } from '../../components/TechnicalDetails';
 import { questionDisplayName, moduleDisplayName, terminationDisplayName, traceDisplayRows } from '../../utils/display';
 import { MetricDetails } from '../../components/MetricDetails';
 import { JudgeNotice } from '../../components/JudgeNotice';
-import { isJudgeMetric } from '../../utils/judge';
+import { isJudgeMetric, judgeModel } from '../../utils/judge';
 import { KPICard } from '../../components/KPICard';
 import { MetricDialog } from './MetricDialog';
 import type {
@@ -148,9 +148,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const shownMetrics = new Set(metricDistributionData.map((metric) => metric.metricName));
   const judgedScoresShown = selectedRun?.modules
     .filter((module) => module.moduleName === selectedModule)
-    .some((module) =>
-      module.queries.some((query) =>
-        query.metrics.some(
+    .flatMap((module) =>
+      module.queries.flatMap((query) =>
+        query.metrics.filter(
           (metric) => isEvaluatedMetric(metric) && isJudgeMetric(metric) && shownMetrics.has(metricIdentity(metric)),
         ),
       ),
@@ -323,7 +323,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {aggregationLabel}
           </S.Badge>
         </S.SectionHeading>
-        {judgedScoresShown && <JudgeNotice />}
+        {!!judgedScoresShown?.length && <JudgeNotice models={judgedScoresShown.map(judgeModel)} />}
         {metricDistributionData.length ? (
           <S.DistributionGrid>
             {metricDistributionData.map((metric) => (

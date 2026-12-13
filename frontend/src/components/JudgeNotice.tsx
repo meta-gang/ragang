@@ -1,7 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import { Info } from 'lucide-react';
-import { useLanguage } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { getJudgeNotice, subscribeJudgeNotice } from '../utils/judge';
 
 const Notice = styled.p`
@@ -24,14 +24,27 @@ const Notice = styled.p`
   }
 `;
 
-/** Shown beside results that a model judged. It informs only; no confirmation step is required. */
-export function JudgeNotice() {
+/**
+ * Shown beside results that a model judged. It informs only; no confirmation step is required.
+ *
+ * @param props.models Names of the models that judged the results, as far as they were recorded.
+ */
+export function JudgeNotice({ models = [] }: { models?: (string | undefined)[] }) {
   const locale = useLanguage();
   const notice = useSyncExternalStore(subscribeJudgeNotice, getJudgeNotice, getJudgeNotice);
+  const names = Array.from(new Set(models.filter(Boolean)));
   return (
     <Notice role="note">
       <Info size={15} aria-hidden="true" />
-      <span>{notice[locale] ?? notice.en}</span>
+      <span>
+        {notice[locale] ?? notice.en}
+        {!!names.length && (
+          <>
+            {' '}
+            {t('판정 모델:')} <strong>{names.join(', ')}</strong>
+          </>
+        )}
+      </span>
     </Notice>
   );
 }

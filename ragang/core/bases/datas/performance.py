@@ -111,4 +111,8 @@ class Performance:
             return f'{self.__metric}: {self.__score:.2f}{unit_separator}{self.__unit}'
         failure = self.__failure if isinstance(self.__failure, dict) else {}
         reason = failure.get("message") or failure.get("type")
+        reply = ": ".join(str(value) for value in (
+            f"HTTP {failure['http_status']}" if failure.get("http_status") else None, failure.get("server_message")) if value)
+        if reason and reply:
+            reason = f"{reason} Server reply: {reply}"
         return f"{self.__metric}: not evaluated" + (f" ({reason})" if reason else "")

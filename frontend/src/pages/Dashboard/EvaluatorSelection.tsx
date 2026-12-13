@@ -6,7 +6,7 @@ import { measurementLabel } from './analysis';
 import { socket } from '../../apis/socket';
 import { t, useLanguage } from '../../i18n';
 import { JudgeNotice } from '../../components/JudgeNotice';
-import { isJudgeMetric, receiveJudgeNotice } from '../../utils/judge';
+import { isJudgeMetric, judgeFailures, judgeModel, receiveJudgeNotice, serverReply } from '../../utils/judge';
 import { isEvaluatedMetric } from './analysis';
 
 type Selection = { metrics: string[]; model: string; endpoint?: string; provider?: string };
@@ -58,11 +58,29 @@ const providerNames: Record<string, string> = {
   local: '로컬 모델 (OpenAI 호환 서버)',
 };
 
-/** Why the judge could not be used. No failed run is saved in these cases. */
-const outages: Record<string, string> = {
-  judge_unreachable: '판정 모델 서버에 연결할 수 없습니다. 서버가 켜져 있는지, 주소와 모델 이름이 맞는지 확인하세요.',
-  judge_credentials_missing: '판정 모델의 API 키가 없거나 거절되었습니다. 키를 다시 입력하세요.',
-  judge_timeout: '판정 모델 서버가 제때 응답하지 않았습니다. 잠시 뒤 다시 시도하세요.',
+/** A judge problem that the server reported, or the result of a connection check. */
+type JudgeReport = {
+  code?: string;
+  error?: string;
+  http_status?: number;
+  server_message?: string;
+};
+type JudgeCheck = JudgeReport & {
+  ok: boolean;
+  seconds?: number;
+  structured_output?: string;
+  model_listed?: boolean | null;
+};
+
+const problemText = (report: JudgeReport) => {
+  const reply = serverReply(report.http_status, report.server_message);
+  const cause = judgeFailures[report.code ?? ''];
+  return [
+    cause ? t(cause) : report.error || t('연결을 확인하지 못했습니다.'),
+    reply && t('판정 서버 응답:') + ' ' + reply,
+  ]
+    .filter(Boolean)
+    .join(' ');
 };
 
 const descriptions: Record<string, string> = {
@@ -203,6 +221,8 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
   const [credentials, setCredentials] = useState<Credentials>({});
   const [install, setInstall] = useState<Install[]>([]);
   const [keyNotice, setKeyNotice] = useState('');
+  const [outage, setOutage] = useState<(JudgeReport & { skipped?: number }) | null>(null);
+  const [check, setCheck] = useState<JudgeCheck | null>(null);
   // The key lives only in this uncontrolled input until it is sent. It is never put in state or storage.
   const keyInput = useRef<HTMLInputElement>(null);
   const resultHandler = useRef(onResult);
@@ -231,20 +251,24 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
       if (m.ok && m.credentials) setCredentials(m.credentials);
       setKeyNotice(m.ok ? 'ok' : 'error');
     };
-    const replay = (m: {
-      ok: boolean;
-      run_id: string;
-      requests: number;
-      skipped?: number;
-      code?: string;
-      error?: string;
-      judge_notice?: unknown;
-    }) => {
+    const replay = (
+      m: {
+        ok: boolean;
+        run_id: string;
+        requests: number;
+        skipped?: number;
+        judge_notice?: unknown;
+      } & JudgeReport,
+    ) => {
       setBusy('');
       receiveJudgeNotice(m.judge_notice);
       if (m.ok) resultHandler.current(m.run_id);
-      const outage = m.code && outages[m.code] ? `outage:${m.code}:${m.ok ? m.skipped : ''}` : '';
-      setNotice(outage || (m.ok ? 'done:' + m.requests : m.error || 'error'));
+      setOutage(m.code && judgeFailures[m.code] ? m : null);
+      setNotice(m.ok ? 'done:' + m.requests : m.error || 'error');
+    };
+    const checked = (m: JudgeCheck) => {
+      setBusy('');
+      setCheck(m);
     };
     const connection = (m: { status: string }) => {
       if (m.status === 'connected') {
@@ -259,6 +283,7 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
     socket.on('evaluator-save', save);
     socket.on('evaluator-replay', replay);
     socket.on('judge-key', key);
+    socket.on('judge-check', checked);
     socket.on('connection-state', connection);
     load();
     return () => {
@@ -266,6 +291,7 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
       socket.off('evaluator-save', save);
       socket.off('evaluator-replay', replay);
       socket.off('judge-key', key);
+      socket.off('judge-check', checked);
       socket.off('connection-state', connection);
     };
   }, []);
@@ -296,7 +322,11 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
     const message =
       action === 'save'
         ? { topic: 'save-evaluator-selection', selection: draft }
-        : { topic: 'evaluate-saved-run', selection: saved, history_key: historyKey };
+        : action === 'check'
+          ? { topic: 'check-judge', selection: draft }
+          : { topic: 'evaluate-saved-run', selection: saved, history_key: historyKey };
+    setCheck(null);
+    setOutage(null);
     if (socket.send(message)) {
       setBusy(action);
       setNotice('');
@@ -311,7 +341,6 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
     !!savedProvider?.remote &&
     savedProvider.key !== 'anthropic' &&
     !credentials[savedProvider.key]?.configured;
-  const [, outage, skipped] = notice.startsWith('outage:') ? notice.split(':') : [];
   const message =
     busy === 'evaluate'
       ? t('저장된 답변을 평가하고 있습니다…')
@@ -319,14 +348,14 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
         ? t('저장 중…')
         : notice === 'saved'
           ? t('저장했습니다. 다음 요청부터 적용됩니다.')
-          : notice.startsWith('done:')
-            ? t('평가 결과를 열었습니다. 요청 {0}건', notice.slice(5))
-            : outage
-              ? t(outages[outage]) +
-                ' ' +
-                (skipped
-                  ? t('평가하지 못한 요청 {0}건은 기록하지 않았습니다. 다시 평가하면 이어서 진행합니다.', skipped)
-                  : t('평가 기록은 만들지 않았습니다.'))
+          : outage
+            ? problemText(outage) +
+              ' ' +
+              (outage.skipped
+                ? t('평가하지 못한 요청 {0}건은 기록하지 않았습니다. 다시 평가하면 이어서 진행합니다.', outage.skipped)
+                : t('평가 기록은 만들지 않았습니다.'))
+            : notice.startsWith('done:')
+              ? t('평가 결과를 열었습니다. 요청 {0}건', notice.slice(5))
               : notice === 'connection'
                 ? t('연결을 확인하고 다시 시도하세요.')
                 : notice;
@@ -384,6 +413,7 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
                     if (keyInput.current) keyInput.current.value = '';
                     setNotice('');
                     setKeyNotice('');
+                    setCheck(null);
                     setDraft(chooseProvider(draft, saved, next));
                   }}
                 >
@@ -401,7 +431,10 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
                 disabled={!!busy}
                 value={draft.model}
                 placeholder={provider?.suggested_model}
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                onChange={(e) => {
+                  setCheck(null);
+                  setDraft({ ...draft, model: e.target.value });
+                }}
               />
             </label>
             {!remote && (
@@ -411,7 +444,10 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
                   size={32}
                   disabled={!!busy}
                   value={draft.endpoint ?? ''}
-                  onChange={(e) => setDraft({ ...draft, endpoint: e.target.value })}
+                  onChange={(e) => {
+                    setCheck(null);
+                    setDraft({ ...draft, endpoint: e.target.value });
+                  }}
                 />
               </label>
             )}
@@ -466,6 +502,34 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
               {sdk && !sdk.installed && <InstallHint library="api" option={sdk} />}
             </>
           )}
+        </>
+      )}
+      {judges && (
+        <>
+          <div className="actions">
+            <button disabled={!connected || !!busy || !draft.model.trim()} onClick={() => send('check')}>
+              {t('연결 확인')}
+            </button>
+          </div>
+          <p role="status">
+            {busy === 'check'
+              ? t('판정 모델에 짧은 요청을 보내고 있습니다…')
+              : !check
+                ? t('짧은 요청 한 번으로 서버, 모델 이름, 응답 형식을 확인합니다.')
+                : check.ok
+                  ? [
+                      t(
+                        '연결되었습니다. 응답 시간 {0}초, 응답 형식 {1}',
+                        check.seconds ?? '',
+                        check.structured_output ?? '',
+                      ),
+                      check.model_listed === false &&
+                        t('서버의 모델 목록에 이 이름이 없습니다. 서버가 이미 올린 다른 모델로 답했을 수 있습니다.'),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : problemText(check)}
+          </p>
         </>
       )}
       <div className="actions">
@@ -564,7 +628,7 @@ export function EvaluatorResults({ run }: { run?: EvaluationRun }) {
           ))}
         </select>
       </label>
-      {judged && <JudgeNotice />}
+      {judged && <JudgeNotice models={selected.metrics.filter(isEvaluatedMetric).map(judgeModel)} />}
       <table>
         <thead>
           <tr>

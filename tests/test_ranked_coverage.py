@@ -125,9 +125,11 @@ class CoverageTests(unittest.TestCase):
 
     def test_structured_request_propagates_the_explicit_schema_and_rejects_incomplete_completion(self):
         with LoopbackJudge("http://127.0.0.1:7777/v1", "fixture") as judge, patch.object(judge.client, "post") as call:
+            call.return_value.status_code = 200
             call.return_value.json.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "{}"}}]}
             metric = SubquestionCoverageMetric([], target="answer", checklists=self.items, llm_adapter=judge)
-            self.assertIsNone(metric.evaluate("sample", "답변").score)
+            result = metric.evaluate("sample", "답변")
+            self.assertEqual((result.score, result.failure["type"]), (None, "judge_output_truncated"))
             schema = call.call_args.kwargs["json"]["response_format"]["json_schema"]["schema"]
             self.assertEqual(schema["required"], ["1", "2"])
             self.assertEqual(schema["properties"]["1"]["items"]["enum"], [1])

@@ -19,7 +19,7 @@ from ragang.cli_script import observe
 from ragang.core.bases.datas.performance import Performance
 from ragang.core.network.runner import Runner
 from ragang.core.utils.cli import get_history
-from ragang.judge_availability import JudgeUnavailable, outage_kind, watch_judge
+from ragang.judge_availability import JudgeProblem, JudgeRequestError, JudgeUnavailable, classify_problem, watch_judge
 from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
 from ragang.metrics.builtin.retriever.llm_based import ContextSufficiencyMetric
 from ragang.metrics.builtin.retriever.non_llm_based import JaccardSimilarityMetric
@@ -69,26 +69,27 @@ class ClassificationTests(unittest.TestCase):
             (httpx.ConnectError("x"), "judge_unreachable"), (httpx.ConnectTimeout("x"), "judge_unreachable"),
             (httpx.ReadTimeout("x"), "judge_timeout"), (requests.exceptions.ConnectionError(), "judge_unreachable"),
             (requests.exceptions.ReadTimeout(), "judge_timeout"), (ConnectionRefusedError(), "judge_unreachable"),
-            (status(401), "judge_credentials_missing"), (status(403), "judge_credentials_missing"),
-            (status(404), "judge_unreachable"), (status(429), "judge_unreachable"), (status(503), "judge_unreachable"),
+            (status(401), "judge_credentials_rejected"), (status(403), "judge_credentials_rejected"),
+            (status(404), "judge_address_not_found"), (status(429), "judge_rate_limited"), (status(503), "judge_unreachable"),
             (status(400), None), (status(500), None), (ValueError("x"), None), (RuntimeError("unavailable"), None),
             (judges.JudgeCredentialsMissing("openai"), "judge_credentials_missing"),
-            (judges.JudgeRequestError("APIConnectionError", "judge_unreachable"), "judge_unreachable"),
-            (judges.JudgeRequestError("BadRequestError"), None),
-            ({"error": "ConnectionError"}, "judge_unreachable"), ({"error": "HTTPStatusError", "status_code": 401}, "judge_credentials_missing"),
+            (JudgeRequestError(JudgeProblem("judge_unreachable")), "judge_unreachable"),
+            (JudgeRequestError(JudgeProblem("judge_request_rejected", 400)), None),
+            ({"error": "ConnectionError"}, "judge_unreachable"), ({"error": "HTTPStatusError", "status_code": 401}, "judge_credentials_rejected"),
             ({"error": "HTTPStatusError", "status_code": 500}, None), ({"error": "incomplete_completion"}, None),
             ({"text": ""}, None), (None, None),
         ]
         for problem, expected in cases:
             with self.subTest(problem=repr(problem)):
-                self.assertEqual(outage_kind(problem), expected)
+                found = classify_problem(problem)
+                self.assertEqual(found.kind if found and found.outage else None, expected)
         try:
             try:
                 raise httpx.ConnectError("x")
             except httpx.ConnectError as exc:
                 raise RuntimeError("wrapped by a library") from exc
         except RuntimeError as wrapped:
-            self.assertEqual(outage_kind(wrapped), "judge_unreachable")
+            self.assertEqual(classify_problem(wrapped).kind, "judge_unreachable")
 
     def test_nothing_is_collected_outside_the_block(self):
         judge = Judge(httpx.ConnectError("x"), httpx.ConnectError("x"))
@@ -96,7 +97,7 @@ class ClassificationTests(unittest.TestCase):
         with watch_judge() as outages:
             self.assertFalse(metric.evaluate("질문", ["문서"]).did_eval)
         metric.evaluate("질문", ["문서"])
-        self.assertEqual(outages, ["judge_unreachable"])
+        self.assertEqual([problem.kind for problem in outages], ["judge_unreachable"])
 
     def test_failure_types_do_not_depend_on_the_http_library(self):
         for problem in (httpx.ConnectError("x"), {"error": "ConnectionError"}, requests.exceptions.ConnectionError()):
@@ -127,7 +128,7 @@ class ObservationTests(ProjectCase):
                 judge = Judge(httpx.ConnectError("x"), {"error": "HTTPStatusError", "status_code": 401})
                 self.root = Path(tempfile.mkdtemp(dir=self.root))
                 worker = self.worker(judge, storage=storage)
-                for kind in ("judge_unreachable", "judge_credentials_missing"):
+                for kind in ("judge_unreachable", "judge_credentials_rejected"):
                     with self.assertRaises(JudgeUnavailable) as caught:
                         worker.record(event(1))
                     self.assertEqual(caught.exception.kind, kind)
@@ -262,7 +263,7 @@ class AdapterTests(unittest.TestCase):
         response.status_code = 401
         with patch("requests.post", return_value=response), watch_judge() as outages:
             ContextSufficiencyMetric([], llm_adapter=OpenAIAdapter("m", "synthetic")).evaluate("질문", ["문서"])
-        self.assertEqual(outages, ["judge_credentials_missing"])
+        self.assertEqual([problem.kind for problem in outages], ["judge_credentials_rejected"])
 
 
 if __name__ == "__main__":

@@ -462,9 +462,9 @@ class JudgeOutputError(ValueError):
 
 class JudgeAdapterError(RuntimeError):
     """The judge adapter failed without producing a usable response."""
-    def __init__(self, message: str, failure_type: str = "judge_adapter_error"):
+    def __init__(self, message: str, problem=None):
         super().__init__(message)
-        self.failure_type = failure_type
+        self.problem = problem
 
 
 def _grounding_inputs_valid(ret_docs, gen) -> bool:
@@ -496,12 +496,12 @@ def _request_judge(adapter, prompt: str, query: str) -> str:
     try:
         response = adapter.request(prompt, query)
     except Exception as error:
-        if kind := note_judge_problem(error):
-            raise JudgeAdapterError("Judge adapter failed to return a response", kind) from None
+        if problem := note_judge_problem(error, (prompt, query)):
+            raise JudgeAdapterError("Judge adapter failed to return a response", problem) from None
         raise
     if not isinstance(response, dict) or "error" in response:
-        if kind := note_judge_problem(response):
-            raise JudgeAdapterError("Judge adapter failed to return a response", kind)
+        if problem := note_judge_problem(response):
+            raise JudgeAdapterError("Judge adapter failed to return a response", problem)
         raise JudgeAdapterError("Judge adapter failed to return a response")
     text = response.get("text")
     if not isinstance(text, str) or not text.strip():
@@ -553,12 +553,15 @@ def _validated_verdicts(evaluations: list, document_count: int,
 def _judge_failure(metric: str, error: BaseException, scope: dict | None = None) -> Performance:
     # Keep exceptions and adapter outputs out of history/logs. The type is useful;
     # the raw response can contain documents, paths or credentials.
-    kind = ("invalid_judge_output" if isinstance(error, JudgeOutputError)
-            else error.failure_type if isinstance(error, JudgeAdapterError)
-            else type(error).__name__)
-    message = "Judge output did not satisfy the declared schema." if isinstance(error, JudgeOutputError) else "Judge evaluation could not complete."
+    if isinstance(error, JudgeAdapterError) and error.problem:
+        failure = error.problem.failure()
+    elif isinstance(error, JudgeOutputError):
+        failure = {"type": "invalid_judge_output", "message": "Judge output did not satisfy the declared schema."}
+    else:
+        failure = {"type": "judge_adapter_error" if isinstance(error, JudgeAdapterError) else type(error).__name__,
+                   "message": "Judge evaluation could not complete."}
     return Performance(unit="0 to 1", metric=metric, _eval=False,
-                       failure={"type": kind, "message": message}, scope=scope,
+                       failure=failure, scope=scope,
                        direction="higher", metric_version="2")
 
 

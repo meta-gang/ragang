@@ -313,7 +313,14 @@ def attach_evaluator_context(performance: Performance, metric: Any, error: BaseE
     failure = None
     if not performance.did_eval:
         failure = performance.failure or safe_failure(error)
-    performance.attach_context(evaluator_provenance(metric, parameter_binding_version=parameter_binding_version), failure)
+    provenance = evaluator_provenance(metric, parameter_binding_version=parameter_binding_version)
+    mode = performance.scope.pop("structured_output", None)
+    if isinstance(mode, str) and mode != "json_schema":
+        # A weaker constraint on the judge's answer is a different measurement condition.
+        del provenance["fingerprint"]
+        provenance["settings"]["structured_output"] = mode
+        provenance["fingerprint"] = _fingerprint(provenance)
+    performance.attach_context(provenance, failure)
     if isinstance(metric, ProfileCheck):
         performance.scope.update(metric.result_scope())
     else:

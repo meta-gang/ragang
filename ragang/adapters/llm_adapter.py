@@ -3,6 +3,8 @@ import requests
 import asyncio
 import httpx
 
+from ragang.judge_availability import classify_problem, response_problem
+
 
 def _safe_request_error(error: BaseException) -> dict:
     """Return bounded failure metadata without URL query strings or response bodies."""
@@ -11,6 +13,10 @@ def _safe_request_error(error: BaseException) -> dict:
     status_code = getattr(response, "status_code", None)
     if isinstance(status_code, int):
         result["status_code"] = status_code
+        # The body may name a cause that the status does not, such as an unknown model. Only the category is kept.
+        kind = response_problem(response).kind
+        if kind != classify_problem(result).kind:
+            result["kind"] = kind
     return result
 
 

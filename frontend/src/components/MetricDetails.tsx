@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { directionDisplayName } from '../utils/display';
 import { TechnicalDetails } from './TechnicalDetails';
 import { JudgeNotice } from './JudgeNotice';
-import { isJudgeMetric } from '../utils/judge';
+import { isJudgeMetric, judgeFailures, judgeModel, serverReply } from '../utils/judge';
 import type { MetricScore } from '../globals/types';
 import { metricGuide } from '../pages/Dashboard/metricGuide';
 import { isEvaluatedMetric, measurementStatus } from '../pages/Dashboard/analysis';
@@ -132,11 +132,6 @@ const toolkitFailureKorean: Record<string, string> = {
   no_recalled_claims: '검색 문서에 기준 답변의 주장이 없어, 찾은 내용을 얼마나 활용했는지 계산할 수 없습니다.',
   judge_adapter_error:
     '판정 모델에 연결하거나 응답을 받을 수 없었습니다. 모델 이름과 로컬 주소를 확인하세요. 외부 API를 쓴다면 API 계정 상태도 확인하세요.',
-  judge_credentials_missing:
-    '판정 모델의 API 키가 없거나 키가 거절되었습니다. 지표 선택 화면에서 키를 입력한 뒤 다시 평가하세요.',
-  judge_unreachable: '판정 모델 서버에 연결할 수 없었습니다. 서버가 켜져 있는지, 주소와 모델 이름이 맞는지 확인하세요.',
-  judge_timeout: '판정 모델 서버가 제때 응답하지 않았습니다.',
-  invalid_judge_output: '판정 모델의 응답이 불완전하거나 필요한 형식과 달라 점수를 계산하지 못했습니다.',
   evaluator_dependency_missing: '평가 서버에 필요한 패키지가 없습니다. 지표 선택 화면에서 설치 명령을 확인하세요.',
 };
 
@@ -146,6 +141,7 @@ export function MetricDetails({ metric }: { metric: MetricScore }) {
   const guide = metricGuide(metric);
   const scope = metric.scope;
   const evaluated = isEvaluatedMetric(metric);
+  const reply = serverReply(metric.failure?.httpStatus, metric.failure?.serverMessage);
   const signal = recordedSignal(metric);
   const evidence = metric.evidence || [];
   const claims = signal ? [] : evidence.filter(isClaim);
@@ -160,7 +156,7 @@ export function MetricDetails({ metric }: { metric: MetricScore }) {
     evidence.every((e) => e[signal.field] === undefined || e[signal.field] === (metric.score === 1));
   return (
     <Details>
-      {isJudgeMetric(metric) && evaluated && <JudgeNotice />}
+      {isJudgeMetric(metric) && evaluated && <JudgeNotice models={[judgeModel(metric)]} />}
       {guide && <p>{guide.summary[locale]}</p>}
       {typeof scope?.carried_from_run === 'string' && (
         <p>{t('이전 평가에서 가져온 결과입니다. 이번에 다시 채점하지 않았습니다.')}</p>
@@ -169,12 +165,18 @@ export function MetricDetails({ metric }: { metric: MetricScore }) {
         <Note $failure={measurementStatus(metric) === 'failed'} role="status">
           <strong>{measurementStatus(metric) === 'failed' ? t('측정 실패 사유') : t('미평가 사유')}</strong>
           <p>
-            {(locale === 'ko' &&
-              metric.scope?.toolkit_metric &&
-              toolkitFailureKorean[metric.failure?.reasonCode || metric.failure?.type || '']) ||
+            {(judgeFailures[metric.failure?.type ?? ''] && t(judgeFailures[metric.failure?.type ?? ''])) ||
+              (locale === 'ko' &&
+                metric.scope?.toolkit_metric &&
+                toolkitFailureKorean[metric.failure?.reasonCode || metric.failure?.type || '']) ||
               metric.failure?.message ||
               t('평가 결과가 생성되지 않았습니다. 이 이력에는 구체적인 사유가 기록되지 않았습니다.')}
           </p>
+          {reply && (
+            <p>
+              {t('판정 서버 응답:')} {reply}
+            </p>
+          )}
         </Note>
       )}
       <Note>

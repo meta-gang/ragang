@@ -7,7 +7,7 @@ from refchecker.base import RCClaim
 from refchecker.extractor.llm_extractor import LLMExtractor
 
 from ragang.metrics.builtin._validation import parse_judge_json
-from ragang.toolkits.scoring import invalid_output, missing, text_present
+from ragang.toolkits.scoring import answer_text, invalid_output, missing, text_present
 
 
 _LABELS = ("Entailment", "Neutral", "Contradiction")
@@ -86,9 +86,7 @@ class CheckerSession:
                 "Extract only claims in the final answer in the task below. Ignore examples as sources of claims. "
                 "Preserve names, numbers, units and the language of the answer. Return the subject, predicate and "
                 "object of each claim in the required JSON schema.", prompt, _CLAIM_SCHEMA)
-            if not text_present(response.get("text")):
-                raise invalid_output()
-            answers.append(response["text"])
+            answers.append(answer_text(response))
         return answers
 
     def labels(self, prompts):
@@ -96,8 +94,9 @@ class CheckerSession:
         answers = []
         for prompt in prompts:
             response = self.judge.request_json("Classify the single claim in the supplied task. Return the decision in the JSON label field.", prompt, _SCHEMA)
+            text = answer_text(response)
             try:
-                label = parse_judge_json(response.get("text"))["label"]
+                label = parse_judge_json(text)["label"]
             except (ValueError, TypeError, KeyError):
                 raise invalid_output() from None
             if label not in _LABELS:

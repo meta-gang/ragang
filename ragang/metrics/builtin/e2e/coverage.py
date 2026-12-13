@@ -129,6 +129,8 @@ class SubquestionCoverageMetric(BaseMetric):
             fields = {str(i): choices for i in range(1, len(questions) + 1)}
             schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
             raw = judge_text(self.llm_adapter, prompt, json.dumps(payload, ensure_ascii=False), schema=schema)
+            # Recorded with the evaluator settings, because it changes how the answer was constrained.
+            scope["structured_output"] = getattr(self.llm_adapter, "structured_output", None)
             try:
                 citations = self._parse_votes(raw, questions, excerpts)
             except ValueError:

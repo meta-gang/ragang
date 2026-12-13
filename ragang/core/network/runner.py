@@ -13,7 +13,7 @@ from ragang.evaluator import safe_failure
 from ragang.judge_availability import JudgeUnavailable
 from ragang.run_history import HistoryBusy, RunHasDependents, RunNotFound, delete_run
 from ragang.toolkits.catalog import METRICS, catalog, install_options
-from ragang.toolkits.judges import JUDGE_NOTICE, credential_status, providers, set_session_key
+from ragang.toolkits.judges import JUDGE_NOTICE, credential_status, probe_judge, providers, set_session_key
 from ragang.toolkits.selection import Selection, SelectionStore
 from ragang.toolkits.replay import evaluate_run
 from ragang.core.network.request_context import (
@@ -49,6 +49,7 @@ class Runner:
         self._history_read_lock = asyncio.Lock()
         self._execution_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
+        self._judge_check_lock = asyncio.Lock()
         self._requests: dict[str, dict] = {}
         self._request_tasks: set[asyncio.Task] = set()
         self.max_request_records = 1024
@@ -60,6 +61,7 @@ class Runner:
             "save-evaluator-selection": self._save_evaluator_selection,
             "evaluate-saved-run": self._evaluate_saved_run,
             "set-judge-key": self._set_judge_key,
+            "check-judge": self._check_judge,
             "delete-run": self._delete_run,
         }
         if engine is None:
@@ -96,6 +98,29 @@ class Runner:
             return
         await self._reply(ws, "judge-key", {"ok": True, "credentials": credential_status()})
 
+    async def _check_judge(self, msg, ws):
+        """Send one tiny request to the judge on screen. Nothing is saved."""
+        try:
+            value = msg.get("selection")
+            # The check needs no metric, and an unsaved choice of metrics must not stop it.
+            selection = Selection.parse({**value, "metrics": []} if isinstance(value, dict) else value)
+            if not selection.model:
+                raise ValueError("Enter the judge model name.")
+            async with self._judge_check_lock:
+                result = await asyncio.to_thread(probe_judge, selection)
+        except JudgeUnavailable as exc:
+            reply = {"ok": False, "code": exc.kind, "error": exc.problem.message, **exc.problem.context()}
+        except (ImportError, ModuleNotFoundError):
+            reply = {"ok": False, "code": "evaluator_dependency_missing", "error": "Install the RAGANG api extra."}
+        except ValueError as exc:
+            # Only the fixed validation texts above and in Selection.parse. Redaction would cut their example address.
+            reply = {"ok": False, "error": str(exc)}
+        except Exception as exc:
+            reply = {"ok": False, "error": safe_failure(exc)["message"]}
+        else:
+            reply = {"ok": True, **result}
+        await self._reply(ws, "judge-check", reply)
+
     async def _save_evaluator_selection(self, msg, ws):
         try:
             selection = Selection.parse(msg.get("selection"))
@@ -116,7 +141,8 @@ class Runner:
             result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
                                              self.flow_id, history_key, selection)
         except JudgeUnavailable as exc:
-            await self._reply(ws, "evaluator-replay", {"ok": False, "code": exc.kind, "error": str(exc)})
+            await self._reply(ws, "evaluator-replay", {"ok": False, "code": exc.kind, "error": exc.problem.message,
+                                                        **exc.problem.context()})
             return
         except Exception as exc:
             await self._reply(ws, "evaluator-replay", {"ok": False, "error": safe_failure(exc)["message"]})
