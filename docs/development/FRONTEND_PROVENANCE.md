@@ -1,5 +1,26 @@
 # 대시보드 빌드 이력
 
+UI 저장소 이름은 2026-12-13에 `RAG-APP-UI`에서 `ragang-frontend`로 바뀌었다. 그 전 기록에는 예전 이름이 남아 있다.
+
+## 2026-12-13 안 쓰는 UI 코드 정리
+
+UI 소스는 `meta-gang/ragang-frontend` 커밋 `18ee2067658c03bb72281dcb87cc8d46c033996a`이다. Node 26.10.0과 npm 11.19.1을 사용했다. 커밋에서 새로 받아 `npm ci`한 폴더에서 두 번 빌드했고 두 빌드의 파일과 내용이 모두 일치한다. UI 테스트 127개와 타입 검사를 통과했다. 실제 `ragang show` 서버와 Chromium에서 언어 전환, 판정 모델 선택, 저장된 실행의 재평가를 확인했다. 화면 동작은 바꾸지 않았다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `843.54bdf7878d775662b85a.js` | `c9be10cad2a2031402291d10e4decd13def2ca626dfbe1ce5df4da858e1fd7c7` |
+| `843.54bdf7878d775662b85a.js.LICENSE.txt` | `45f66c349eb99046f368fd455c7823e4e588f47ca18338c95bec8aba27704134` |
+| `843.54bdf7878d775662b85a.js.map` | `d7429e4f4239311178e4a1b3ab888c18340ebe67d66f3db5c70ff91b6f9b68d3` |
+| `index.html` | `4a3b9fb72419850b2123cb0af6ef579d3f46b866e388a5a87e6043fa77e276d6` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.34c04b6a0df11c196054.js` | `c400ad580b68478bf7f7081975f31dbd935590144e2349de52c87c2e0a4e935b` |
+| `main.34c04b6a0df11c196054.js.map` | `d3e3b914f5286dd5a27c8f3f244d15b0206e9468a09a3f11f28ecbf424a3c1fc` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `b888c2161f3345eef4aa1c09512b3707050c5c0a1b3bd86107c467f828c4ab46` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-13 판정 모델 선택과 다국어 화면
 
 UI 소스는 `meta-gang/RAG-APP-UI` 커밋 `6b3f4650fe4fc0607164215372b809a4852afe7d`이다. Node 26.10.0과 npm 11.19.1을 사용했다. 커밋에서 새로 풀어 `npm ci`한 폴더에서 두 번, 작업 트리에서 한 번 빌드했고 세 빌드의 파일과 내용이 모두 일치한다. UI 테스트 127개와 타입 검사를 통과했다. 실제 `ragang show` 서버와 Chromium에서 언어 전환, 판정 모델 선택, 시험용 키 입력, 저장된 실행의 재평가를 확인했다. 판정 응답은 로컬 시험 서버가 만들었고 외부 API는 호출하지 않았다.
