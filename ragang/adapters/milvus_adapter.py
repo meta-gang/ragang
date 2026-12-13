@@ -63,12 +63,6 @@ class MilvusAdapter(BaseMilvusAdapter):
 
         self.connect()
 
-    def reset_collection(self):
-        if self.has_collection(self.collection_name):
-            self.drop_collection(self.collection_name)
-        self.create_collection(self.collection_name, self.db_dimension)
-        self.create_index(self.collection_name)
-
     def connect(self):
         """Connects to the Milvus server."""
         try:

@@ -21,6 +21,3 @@ The asset test verifies the pinned, inspected binary rather than requiring a
 font-analysis dependency for normal dashboard development. When upgrading the
 font, obtain the font and license from the same upstream release, inspect the
 actual cmap/axis again, and update the metadata and its test together.
-
-The older NotoSans assets remain as pre-existing source files for repository
-history. They are no longer imported or emitted by the dashboard build.

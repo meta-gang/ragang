@@ -230,11 +230,6 @@ export class SocketClient {
     topics.forEach((t) => this.subscriptions.add(t));
     if (this.ws?.readyState === WebSocket.OPEN) this.send({ topic: 'subscribe', topics });
   }
-  /** Cancels a subscription. */
-  unsubscribe(topics: string[]) {
-    topics.forEach((t) => this.subscriptions.delete(t));
-    if (this.ws?.readyState === WebSocket.OPEN) this.send({ topic: 'unsubscribe', topics });
-  }
   /** Starts over with a fresh retry budget after the user asks to reconnect. */
   reconnect() {
     this.retryCount = 0;

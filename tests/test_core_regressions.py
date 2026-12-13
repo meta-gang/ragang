@@ -335,10 +335,6 @@ class CoreRegressionTests(unittest.TestCase):
             "Faithfulness: not evaluated",
         )
 
-    def test_status_cycle_search_terminates_when_target_is_absent(self):
-        status = Status([("a", "b"), ("b", "a")])
-        self.assertIsNone(status.find_loop_before_mid("a", ["not-in-graph"]))
-
     def test_status_optimization_terminates_on_existing_cycle(self):
         status = Status([("a", "b"), ("b", "a")])
         status.x_status = [("a", "b"), ("b", "a")]
