@@ -7,6 +7,7 @@ from .gen import run as gen_run
 from .run import run as run_run
 from .compare import run as compare_run
 from .observe import run as observe_run
+from .history import configure_parser as configure_history
 from ragang.calibration import configure_parser as configure_calibration
 
 
@@ -52,6 +53,9 @@ def main():
     parser_compare.add_argument('--candidate', action='store', type=str, help="candidate history timestamp")
     parser_compare.add_argument('--json', action='store_true', help="print structured JSON", dest='json_output')
     parser_compare.set_defaults(func=compare_run)
+
+    # $ ragang history list|delete -F <flow_id>
+    configure_history(subparsers.add_parser("history", help="List or delete saved evaluation runs"))
 
     # $ ragang query-gen
     parser_gen = subparsers.add_parser("query-gen", help="Generate new test queries")

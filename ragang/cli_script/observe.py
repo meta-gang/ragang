@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import time
 
+from ragang.judge_availability import MAX_CONSECUTIVE_OUTAGES, TIMEOUT, JudgeUnavailable
 from ragang.metrics.builtin.retriever.non_llm_based import JaccardSimilarityMetric
 from ragang.observations import ObservationError, ObservationEvaluator
 
@@ -65,14 +66,46 @@ def _lines(path: Path, follow: bool):
                     break
 
 
+# Seconds between attempts while following a live feed.
+_FIRST_DELAY, _LONGEST_DELAY = 2, 60
+
+
+def _record_when_available(worker, event, number):
+    """Record one event of a live feed, waiting for as long as the judge is unavailable.
+
+    Raises:
+        JudgeUnavailable: If the judge answers other requests but repeatedly runs out of time on this one.
+    """
+    delay, timeouts = _FIRST_DELAY, 0
+    waiting = False
+    while True:
+        try:
+            result = worker.record(event)
+        except JudgeUnavailable as exc:
+            timeouts = timeouts + 1 if exc.kind == TIMEOUT else 0
+            if timeouts == MAX_CONSECUTIVE_OUTAGES:
+                raise
+            waiting = True
+            print(f"Line {number} is waiting: {exc} Next attempt in {delay} s.", file=sys.stderr, flush=True)
+            time.sleep(delay)
+            delay = min(2 * delay, _LONGEST_DELAY)
+            continue
+        if waiting:
+            print(f"The judge is available again. Line {number} was evaluated.", file=sys.stderr, flush=True)
+        return result
+
+
 def run(args):
     """Run ``ragang observe``: evaluate JSONL records of an external service.
 
+    A request whose judge is unavailable is not saved. A batch skips it, and ``--follow`` waits.
+
     Raises:
-        SystemExit: If at least one record was rejected.
+        SystemExit: If at least one record was rejected or skipped.
     """
     worker = ObservationEvaluator(args.flow_id, _load_metrics(args.metrics), project_root=Path.cwd(), storage=args.storage)
-    saved = skipped = rejected = 0
+    saved = known = rejected = skipped = consecutive = 0
+    reason = None
     for number, raw in _lines(Path(args.input), args.follow):
         if not raw.strip():
             continue
@@ -83,13 +116,28 @@ def run(args):
             rejected += 1
             continue
         try:
-            if worker.record(event):
+            # After repeated failures a batch only looks up the rest, so a hanging judge is not asked each time.
+            new = (_record_when_available(worker, event, number) if args.follow
+                   else worker.record(event, evaluate=consecutive < MAX_CONSECUTIVE_OUTAGES))
+            if new:
                 saved += 1
+                consecutive = 0
             else:
-                skipped += 1
+                known += 1
         except ObservationError as exc:
             print(f"Line {number} rejected ({exc}).", file=sys.stderr, flush=True)
             rejected += 1
-    print(f"{saved} saved, {skipped} already recorded, {rejected} rejected.")
-    if rejected:
+        except JudgeUnavailable as exc:
+            reason = reason or exc
+            skipped += 1
+            consecutive += 1
+            if consecutive <= MAX_CONSECUTIVE_OUTAGES:
+                print(f"Line {number} skipped, not saved: {exc}", file=sys.stderr, flush=True)
+            if consecutive == MAX_CONSECUTIVE_OUTAGES and not args.follow:
+                print("The judge is still unavailable. The remaining new requests are skipped.",
+                      file=sys.stderr, flush=True)
+    print(f"{saved} saved, {known} already recorded, {rejected} rejected" + (f", {skipped} skipped." if skipped else "."))
+    if skipped:
+        print(f"Skipped requests were not saved. {reason} Then run the same command again.")
+    if rejected or skipped:
         raise SystemExit(1)

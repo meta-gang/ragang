@@ -12,6 +12,7 @@ import httpx
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.performance import Performance
 from ragang.evaluator import attach_evaluator_context, unscored_metric
+from ragang.judge_availability import CREDENTIALS, MESSAGES, TIMEOUT, JudgeUnavailable, note_judge_problem
 from ragang.toolkits.catalog import METRICS, package_version
 from ragang.toolkits.judges import PROVIDERS, JudgeCredentialsMissing, JudgeRequestError, open_judge
 
@@ -131,13 +132,15 @@ def evaluate_selected(rules, row):
         One result per metric, in order.
     """
     results = []
-    checker = judge = None
+    checker = judge = down = None
     with ExitStack() as stack:
         for rule in rules:
             spec = rule._spec
             key = spec.key.split(".")[1]
             try:
                 _inputs(spec, row)
+                if spec.judge and down:
+                    raise JudgeUnavailable(down)
                 if package_version(spec.library) is None:
                     raise ImportError(spec.library)
                 if spec.judge and judge is None:
@@ -160,11 +163,17 @@ def evaluate_selected(rules, row):
                 if isinstance(exc, MeasurementError):
                     kind, message = exc.kind, str(exc)
                 elif isinstance(exc, JudgeCredentialsMissing):
+                    note_judge_problem(exc)
+                    down = CREDENTIALS
                     env = " or ".join(PROVIDERS[str(exc)].key_env)
                     kind, message = "judge_credentials_missing", f"Enter your API key for the judge, or set {env}."
                 elif isinstance(exc, (ImportError, ModuleNotFoundError)):
                     extra = "api" if getattr(exc, "name", None) == "anthropic" else spec.library
                     kind, message = "evaluator_dependency_missing", f"Install the RAGANG {extra} extra in the evaluator environment."
+                elif kind := note_judge_problem(exc):
+                    message = MESSAGES[kind]
+                    # A timeout may concern this metric only. The others stop the rest of the sample.
+                    down = kind if kind != TIMEOUT else None
                 elif isinstance(exc, (httpx.HTTPError, JudgeRequestError)):
                     where = "Check the model name and your API account." if rule._selection.provider != "local" \
                         else "Check the model and its address."

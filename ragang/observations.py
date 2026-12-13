@@ -18,6 +18,7 @@ from ragang.core.utils.observation_store import open_observations
 from ragang.toolkits.selection import SelectionStore
 from ragang.toolkits.scoring import evaluate_selected
 from ragang.diagnostics import diagnose_state
+from ragang.judge_availability import MESSAGES, UNREACHABLE, JudgeUnavailable, note_judge_problem, watch_judge
 from ragang.evaluator import attach_evaluator_context, evaluator_provenance, unscored_metric
 
 
@@ -194,8 +195,21 @@ class ObservationEvaluator:
                     raise ValueError(f"Unsupported observation metric reference: {ref}")
         self.config_id = _digest([evaluator_provenance(m, parameter_binding_version=_BINDING) for m in self.metrics])
 
-    def record(self, event: dict) -> bool:
-        """Return True when saved, False for a replay. A conflicting ID preserves the first result."""
+    def record(self, event: dict, *, evaluate: bool = True) -> bool:
+        """Evaluate and save one request. A request that is already saved is not evaluated again.
+
+        Args:
+            event: Observation of the service.
+            evaluate: Whether a new request may be evaluated. ``False`` only looks for a saved result.
+
+        Returns:
+            True when saved, False when the request was already saved.
+
+        Raises:
+            ObservationError: If the event is invalid or differs from the saved request with the same ID.
+            JudgeUnavailable: If a metric could not reach its judge, or a new request may not be evaluated.
+                Nothing is saved, so the same event can be recorded later.
+        """
         row = _normalize(event)
         selection = self.fixed_selection or self.selection_store.read()
         config_id = self.configuration_id(selection)
@@ -232,6 +246,8 @@ class ObservationEvaluator:
                     found = db.execute("SELECT digest FROM observations WHERE run_id=? AND request_id=?", key).fetchone()
                     if found:
                         return self._replay(found[0], digest)
+                    if not evaluate:
+                        raise JudgeUnavailable(UNREACHABLE)
                     ts, state = self._recorded_state(row, run_id, digest, selection, config_id)
                     stored = db.execute("SELECT history_key FROM observations WHERE run_id=? LIMIT 1", (run_id,)).fetchone()
                     stamp = datetime.fromtimestamp(ts).strftime("%y%m%d%H%M%S%f")
@@ -240,6 +256,8 @@ class ObservationEvaluator:
                     db.execute("INSERT INTO observations (run_id, request_id, digest, history_key, payload) VALUES (?,?,?,?,?)",
                                (run_id, request_id, digest, history_key, payload))
             else:
+                if not evaluate:
+                    raise JudgeUnavailable(UNREACHABLE)
                 ts, state = self._recorded_state(row, run_id, digest, selection, config_id)
                 update_history(self.flow_id, ts, [state], project_root=self.project_root)
             return True
@@ -300,13 +318,21 @@ class ObservationEvaluator:
                 result = unscored_metric(metric, parameter_binding_version=_BINDING, failure={
                     "type": "insufficient_input", "message": "The request did not include a required metric input."})
             else:
-                try:
-                    result = attach_evaluator_context(metric.evaluate(*deepcopy(args)), metric,
-                                                      parameter_binding_version=_BINDING)
-                except Exception as exc:
-                    result = unscored_metric(metric, error=exc, parameter_binding_version=_BINDING)
+                with watch_judge() as outages:
+                    try:
+                        result = attach_evaluator_context(metric.evaluate(*deepcopy(args)), metric,
+                                                          parameter_binding_version=_BINDING)
+                    except Exception as exc:
+                        note_judge_problem(exc)
+                        result = unscored_metric(metric, error=exc, parameter_binding_version=_BINDING)
+                if outages and not result.did_eval:
+                    raise JudgeUnavailable(outages[0])
             performances.append(result)
-        performances.extend(evaluate_selected(selection.rules, row))
+        with watch_judge() as outages:
+            selected = evaluate_selected(selection.rules, row)
+        if outages and any((result.failure or {}).get("type") in MESSAGES for result in selected):
+            raise JudgeUnavailable(outages[0])
+        performances.extend(selected)
         fresh = len(performances)
         rescored = {p.metric for p in performances}
         performances.extend(p for p in self.carried.get(row["request_id"], ()) if p.metric not in rescored)

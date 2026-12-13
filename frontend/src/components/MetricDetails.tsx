@@ -134,6 +134,8 @@ const toolkitFailureKorean: Record<string, string> = {
     '판정 모델에 연결하거나 응답을 받을 수 없었습니다. 모델 이름과 로컬 주소를 확인하세요. 외부 API를 쓴다면 API 계정 상태도 확인하세요.',
   judge_credentials_missing:
     '판정 모델의 API 키가 없거나 키가 거절되었습니다. 지표 선택 화면에서 키를 입력한 뒤 다시 평가하세요.',
+  judge_unreachable: '판정 모델 서버에 연결할 수 없었습니다. 서버가 켜져 있는지, 주소와 모델 이름이 맞는지 확인하세요.',
+  judge_timeout: '판정 모델 서버가 제때 응답하지 않았습니다.',
   invalid_judge_output: '판정 모델의 응답이 불완전하거나 필요한 형식과 달라 점수를 계산하지 못했습니다.',
   evaluator_dependency_missing: '평가 서버에 필요한 패키지가 없습니다. 지표 선택 화면에서 설치 명령을 확인하세요.',
 };

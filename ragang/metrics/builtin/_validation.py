@@ -3,6 +3,7 @@
 import json
 import re
 import numpy as np
+from ragang.judge_availability import note_judge_problem
 from ragang.core.bases.datas.performance import Performance
 
 
@@ -99,10 +100,12 @@ def judge_text(adapter, prompt, query, *, schema=None):
     try:
         structured_request = getattr(adapter, "request_json", None) if schema is not None else None
         response = structured_request(prompt, query, schema) if callable(structured_request) else adapter.request(prompt, query)
-    except Exception:
+    except Exception as error:
+        note_judge_problem(error)
         return None
     if isinstance(response, dict) and "error" not in response and valid_text(response.get("text")):
         return response["text"]
+    note_judge_problem(response)
     return None
 
 

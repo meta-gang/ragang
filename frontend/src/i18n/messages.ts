@@ -633,4 +633,36 @@ export const english: Readonly<Record<string, string>> = {
   '실제 실행 순서와 부모 단계를 보존합니다. 종료된 질문 {0}건.':
     'See the order and dependencies of the steps that ran. Finished questions: {0}.',
   '{0} · {1}건': '{0} · {1} {1|sample|samples}',
+  '이미 지워졌거나 찾을 수 없는 기록입니다. 새로고침한 뒤 확인하세요.':
+    'This run was already deleted or cannot be found. Refresh and check again.',
+  '이 흐름을 평가하는 중이라 지우지 못했습니다. 평가가 끝난 뒤 다시 시도하세요.':
+    'This flow is being evaluated, so nothing was deleted. Try again when the evaluation has finished.',
+  '기록을 지우지 못했습니다. 저장된 기록은 그대로입니다.':
+    'The run could not be deleted. The saved history is unchanged.',
+  '저장된 평가 기록 {0}개': '{0} saved {0|run|runs}',
+  '질문 {0}건': '{0} {0|question|questions}',
+  '{0} 기록 지우기': 'Delete {0}',
+  '기록 지우기': 'Delete run',
+  '평가 기록 {0}개를 지웠습니다.': 'Deleted {0} {0|run|runs}.',
+  '다시 평가한 기록도 함께 지울까요?': 'Delete the re-scored runs as well?',
+  '이 평가 기록을 지울까요?': 'Delete this run?',
+  '지우는 중…': 'Deleting…',
+  '기록 {0}개 모두 지우기': 'Delete all {0} runs',
+  지우기: 'Delete',
+  취소: 'Cancel',
+  '이 실행의 답변으로 다시 평가한 기록이 {0}개 있습니다. 원본만 따로 지울 수 없습니다.':
+    '{0} re-scored {0|run uses|runs use} the answers of this run, so it cannot be deleted alone.',
+  '이 실행의 질문, 답변, 문서와 점수를 모두 지웁니다.':
+    'This deletes the questions, answers, documents and scores of this run.',
+  '지운 기록은 되돌릴 수 없습니다.': 'A deleted run cannot be restored.',
+  '판정 모델 서버에 연결할 수 없습니다. 서버가 켜져 있는지, 주소와 모델 이름이 맞는지 확인하세요.':
+    'The judge server cannot be reached. Check that it is running and that its address and model name are correct.',
+  '판정 모델의 API 키가 없거나 거절되었습니다. 키를 다시 입력하세요.':
+    'The judge API key is missing or was rejected. Enter the key again.',
+  '판정 모델 서버가 제때 응답하지 않았습니다. 잠시 뒤 다시 시도하세요.':
+    'The judge server did not answer in time. Try again later.',
+  '평가하지 못한 요청 {0}건은 기록하지 않았습니다. 다시 평가하면 이어서 진행합니다.':
+    '{0} {0|request was|requests were} not scored and not saved. Evaluate again to continue.',
+  '평가 기록은 만들지 않았습니다.': 'No run was saved.',
+  '저장된 지표는 {0} 키가 있어야 평가할 수 있습니다.': 'The saved metrics need a key for {0}.',
 };

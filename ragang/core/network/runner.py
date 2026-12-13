@@ -10,6 +10,8 @@ from pathlib import Path
 
 from ragang.core.utils.cli import get_history, history_path, history_revision, update_history, read_queries, run_started_at
 from ragang.evaluator import safe_failure
+from ragang.judge_availability import JudgeUnavailable
+from ragang.run_history import HistoryBusy, RunHasDependents, RunNotFound, delete_run
 from ragang.toolkits.catalog import METRICS, catalog, install_options
 from ragang.toolkits.judges import JUDGE_NOTICE, credential_status, providers, set_session_key
 from ragang.toolkits.selection import Selection, SelectionStore
@@ -58,6 +60,7 @@ class Runner:
             "save-evaluator-selection": self._save_evaluator_selection,
             "evaluate-saved-run": self._evaluate_saved_run,
             "set-judge-key": self._set_judge_key,
+            "delete-run": self._delete_run,
         }
         if engine is None:
             self.topic_map = {"start!": self._start_react, **evaluator_topics}
@@ -112,6 +115,9 @@ class Runner:
                 raise ValueError("Settings changed. Reload the selection before evaluating.")
             result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
                                              self.flow_id, history_key, selection)
+        except JudgeUnavailable as exc:
+            await self._reply(ws, "evaluator-replay", {"ok": False, "code": exc.kind, "error": str(exc)})
+            return
         except Exception as exc:
             await self._reply(ws, "evaluator-replay", {"ok": False, "error": safe_failure(exc)["message"]})
             return
@@ -119,6 +125,32 @@ class Runner:
         if any(METRICS[key].judge for key in selection.metrics):
             result["judge_notice"] = JUDGE_NOTICE
         await self._reply(ws, "evaluator-replay", {"ok": True, **result})
+
+    async def _delete_run(self, msg, ws):
+        """Delete one run of this dashboard's flow. The message is untrusted and must name the run in full."""
+        key = msg.get("history_key")
+        # Echoed only after validation, so that the sender can match the reply.
+        reply = {"history_key": key} if isinstance(key, str) and len(key) <= 300 else {}
+        try:
+            if not reply or not key:
+                raise RunNotFound("Choose a saved run.")
+            deleted = await asyncio.to_thread(delete_run, self.flow_id, key, project_root=self.history_root,
+                                              cascade=msg.get("cascade") is True)
+        except RunHasDependents as exc:
+            reply.update(ok=False, code="has_dependents", dependents=exc.dependents)
+        except RunNotFound:
+            reply.update(ok=False, code="not_found")
+        except HistoryBusy:
+            reply.update(ok=False, code="busy")
+        except Exception as exc:
+            print(f"[Runner] Error deleting a run: {safe_failure(exc)['type']}")
+            reply.update(ok=False, code="error")
+        else:
+            reply.update(ok=True, deleted=deleted)
+        await self._reply(ws, "run-deleted", reply)
+        if reply["ok"]:
+            # Other open dashboards drop the run as well.
+            await self._start_react({}, None)
 
     async def setup_handlers(self):
         """Broadcast the flow graph when an engine is loaded."""

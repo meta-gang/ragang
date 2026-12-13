@@ -5,7 +5,10 @@ import re
 
 from ragang.core.utils.cli import file_lock, get_history, history_path
 from ragang.core.bases.datas.performance import Performance
+from ragang.judge_availability import MAX_CONSECUTIVE_OUTAGES, JudgeUnavailable
 from ragang.observations import ObservationEvaluator
+from ragang.toolkits.catalog import METRICS
+from ragang.toolkits.judges import check_judge
 from ragang.toolkits.sample import saved_inputs
 
 
@@ -21,13 +24,18 @@ def evaluate_run(root, flow_id, history_key, selection):
         selection: Metrics and judge to use.
 
     Returns:
-        The new run ID, the number of requests and the number of newly saved results.
+        The new run ID, the number of requests and the number of newly saved results. When the judge
+        failed on the way, also the number of requests left out and the reason. The next call with the
+        same selection continues with those.
 
     Raises:
         ValueError: If no metric is selected or the run is not in the history.
+        JudgeUnavailable: If the judge cannot be used. No run is created.
     """
     if not selection.metrics:
         raise ValueError("Select at least one metric first.")
+    if any(METRICS[key].judge for key in selection.metrics):
+        check_judge(selection)
     path = history_path(flow_id, root)
     with file_lock(path.parent / ".evaluators" / (path.name + ".replay.lock")):
         return _replay(root, flow_id, history_key, selection)
@@ -81,7 +89,8 @@ def _replay(root, flow_id, history_key, selection):
             break
         attempt += 1
         release = f"{base_release} · {attempt}"
-    saved = 0
+    saved = skipped = consecutive = 0
+    outage = None
     for qid, state in states.items():
         event = saved_inputs(state)
         status = state.get("execution_summary") or {}
@@ -90,8 +99,20 @@ def _replay(root, flow_id, history_key, selection):
                      request_id=request_ids[qid])
         if status.get("success") is False or status.get("terminated") is True:
             event["status"] = "failed"
-        saved += worker.record(event)
-    return dict(run_id=worker.run_id(release, config_id), requests=len(states), saved=saved)
+        try:
+            # After repeated failures the rest is only looked up, so a hanging server is not asked each time.
+            saved += worker.record(event, evaluate=consecutive < MAX_CONSECUTIVE_OUTAGES)
+            consecutive = 0
+        except JudgeUnavailable as exc:
+            outage = outage or exc
+            consecutive += 1
+            skipped += 1
+    if outage and skipped == len(states):
+        raise outage
+    result = dict(run_id=worker.run_id(release, config_id), requests=len(states), saved=saved)
+    if outage:
+        result.update(skipped=skipped, code=outage.kind)
+    return result
 
 
 def _get(item, name, default=None):

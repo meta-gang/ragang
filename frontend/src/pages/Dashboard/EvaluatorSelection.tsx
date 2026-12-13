@@ -58,6 +58,13 @@ const providerNames: Record<string, string> = {
   local: '로컬 모델 (OpenAI 호환 서버)',
 };
 
+/** Why the judge could not be used. No failed run is saved in these cases. */
+const outages: Record<string, string> = {
+  judge_unreachable: '판정 모델 서버에 연결할 수 없습니다. 서버가 켜져 있는지, 주소와 모델 이름이 맞는지 확인하세요.',
+  judge_credentials_missing: '판정 모델의 API 키가 없거나 거절되었습니다. 키를 다시 입력하세요.',
+  judge_timeout: '판정 모델 서버가 제때 응답하지 않았습니다. 잠시 뒤 다시 시도하세요.',
+};
+
 const descriptions: Record<string, string> = {
   'ragas.id_recall': '찾아야 할 문서 중 몇 개를 찾았나요?',
   'ragas.id_precision': '찾은 문서 중 몇 개가 정답 문서인가요?',
@@ -224,11 +231,20 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
       if (m.ok && m.credentials) setCredentials(m.credentials);
       setKeyNotice(m.ok ? 'ok' : 'error');
     };
-    const replay = (m: { ok: boolean; run_id: string; requests: number; error?: string; judge_notice?: unknown }) => {
+    const replay = (m: {
+      ok: boolean;
+      run_id: string;
+      requests: number;
+      skipped?: number;
+      code?: string;
+      error?: string;
+      judge_notice?: unknown;
+    }) => {
       setBusy('');
       receiveJudgeNotice(m.judge_notice);
       if (m.ok) resultHandler.current(m.run_id);
-      setNotice(m.ok ? 'done:' + m.requests : m.error || 'error');
+      const outage = m.code && outages[m.code] ? `outage:${m.code}:${m.ok ? m.skipped : ''}` : '';
+      setNotice(outage || (m.ok ? 'done:' + m.requests : m.error || 'error'));
     };
     const connection = (m: { status: string }) => {
       if (m.status === 'connected') {
@@ -288,6 +304,14 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
       setNotice('connection');
     }
   };
+  const savedProvider = providers.find((p) => p.key === providerOf(saved));
+  // The Anthropic SDK can also use a login that the server cannot see. The server checks that case.
+  const keyMissing =
+    catalog.some((m) => m.judge && saved.metrics.includes(m.key)) &&
+    !!savedProvider?.remote &&
+    savedProvider.key !== 'anthropic' &&
+    !credentials[savedProvider.key]?.configured;
+  const [, outage, skipped] = notice.startsWith('outage:') ? notice.split(':') : [];
   const message =
     busy === 'evaluate'
       ? t('저장된 답변을 평가하고 있습니다…')
@@ -297,9 +321,15 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
           ? t('저장했습니다. 다음 요청부터 적용됩니다.')
           : notice.startsWith('done:')
             ? t('평가 결과를 열었습니다. 요청 {0}건', notice.slice(5))
-            : notice === 'connection'
-              ? t('연결을 확인하고 다시 시도하세요.')
-              : notice;
+            : outage
+              ? t(outages[outage]) +
+                ' ' +
+                (skipped
+                  ? t('평가하지 못한 요청 {0}건은 기록하지 않았습니다. 다시 평가하면 이어서 진행합니다.', skipped)
+                  : t('평가 기록은 만들지 않았습니다.'))
+              : notice === 'connection'
+                ? t('연결을 확인하고 다시 시도하세요.')
+                : notice;
   return (
     <Panel>
       <summary>
@@ -446,12 +476,17 @@ export function EvaluatorSelection({ historyKey, onResult }: { historyKey?: stri
           {t('새 요청에 적용')}
         </button>
         <button
-          disabled={!connected || !!busy || changed || !historyKey || !saved.metrics.length}
+          disabled={!connected || !!busy || changed || !historyKey || !saved.metrics.length || keyMissing}
           onClick={() => send('evaluate')}
         >
           {t('선택한 실행 평가')}
         </button>
       </div>
+      {keyMissing && !busy && (
+        <p>
+          {t('저장된 지표는 {0} 키가 있어야 평가할 수 있습니다.', savedProvider ? providerLabel(savedProvider) : '')}
+        </p>
+      )}
       {message && <p role="status">{message}</p>}
     </Panel>
   );
