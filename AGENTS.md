@@ -30,7 +30,7 @@ honest evaluation status, or using its diagnosis workflow.
 - `ragang/templates/init_template/` is copied by `ragang init`; changes to the
   runtime contract usually require matching template updates.
 - `ragang/web/` is generated frontend output. Its source of truth is the
-  separate `RAG-APP-UI` repository.
+  separate `ragang-frontend` repository.
 
 ## Local commands
 
@@ -80,9 +80,9 @@ for normal regression coverage.
 
 - Never hand-edit minified JavaScript, CSS, source maps, service workers, or
   hashed assets under `ragang/web/`.
-- Make UI changes in `RAG-APP-UI`, run its checks and production build, and
+- Make UI changes in `ragang-frontend`, run its checks and production build, and
   replace the bundled asset set as one reviewed build artifact.
-- Record the exact committed `RAG-APP-UI` source SHA in durable backend
+- Record the exact committed `ragang-frontend` source SHA in durable backend
   documentation whenever a verified build is installed into `ragang/web/`.
 - `index.html` and the service worker must reference only files present in the
   same build. Remove stale hashed assets when installing a verified build.
@@ -92,6 +92,9 @@ for normal regression coverage.
 ## Contribution rules
 
 - Work on a dedicated branch, not `main` or `validation` directly.
+- Write code comments and docstrings in English. Docstrings follow the Google
+  style (`Args`, `Returns`, `Raises`). Changing the source of a metric, adapter or
+  module class also changes its evaluator fingerprint.
 - Keep changes small, reviewable, and tied to a reproduced issue or an
   accepted modernization requirement.
 - After each change run focused tests, the regression suite, relevant
