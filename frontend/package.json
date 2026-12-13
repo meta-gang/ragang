@@ -1,0 +1,61 @@
+{
+  "name": "ragang",
+  "version": "0.0.0",
+  "packageManager": "npm@11.19.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "webpack-dev-server --config config/webpack.dev.js",
+    "build": "webpack --config config/webpack.prod.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "browserslist": [
+    "ie 11"
+  ],
+  "author": "ragang",
+  "homepage": ".",
+  "license": "ISC",
+  "dependencies": {
+    "@babel/core": "^7.22.1",
+    "@babel/preset-env": "^7.22.4",
+    "@babel/preset-react": "^7.22.3",
+    "@babel/preset-typescript": "^7.21.5",
+    "@types/react": "^18.2.14",
+    "@types/react-dom": "^18.2.6",
+    "babel-loader": "^9.1.2",
+    "core-js": "^3.30.2",
+    "css-loader": "^6.8.1",
+    "css-minimizer-webpack-plugin": "^5.0.0",
+    "dotenv": "^16.3.1",
+    "file-loader": "^6.2.0",
+    "html-webpack-plugin": "^5.5.1",
+    "lucide-react": "^0.540.0",
+    "mini-css-extract-plugin": "^2.7.6",
+    "process": "^0.11.10",
+    "react": "^18.3.1",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.30.2",
+    "reactflow": "^11.11.4",
+    "recharts": "^3.1.2",
+    "recoil": "^0.7.7",
+    "sass": "^1.62.1",
+    "sass-loader": "^13.3.1",
+    "style-loader": "^3.3.3",
+    "styled-components": "^6.0.2",
+    "terser-webpack-plugin": "^5.3.9",
+    "typescript": "^5.0.4",
+    "webpack": "^5.85.0",
+    "webpack-cli": "^5.1.1",
+    "webpack-dev-server": "^5.2.2",
+    "webpack-merge": "^5.9.0"
+  },
+  "devDependencies": {
+    "@svgr/webpack": "^8.0.1",
+    "@typescript-eslint/eslint-plugin": "^6.16.0",
+    "@typescript-eslint/parser": "^6.16.0",
+    "eslint": "^8.56.0",
+    "prettier": "^3.1.1",
+    "workbox-webpack-plugin": "^7.0.0"
+  }
+}

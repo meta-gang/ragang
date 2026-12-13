@@ -1,0 +1,12 @@
+node_modules/
+.env
+dist
+volumes
+venv
+
+docker-compose.yml
+uv.lock
+mockData.ts
+mockUserData.ts
+
+.DS_Store
