@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 from ragang.calibration import validate_loopback_endpoint
 from ragang.core.utils.cli import file_lock, history_path
 from ragang.toolkits.catalog import METRICS
+from ragang.toolkits.judges import PROVIDERS
 
 
 @dataclass(frozen=True)
@@ -18,11 +19,15 @@ class Selection:
     metrics: tuple[str, ...] = ()
     model: str = ""
     endpoint: str = "http://127.0.0.1:11434/v1"
+    provider: str = "local"
 
     @classmethod
     def parse(cls, value):
-        if not isinstance(value, dict) or value.keys() - {"metrics", "model", "endpoint"}:
+        if not isinstance(value, dict) or value.keys() - {"metrics", "model", "endpoint", "provider"}:
             raise ValueError("Invalid evaluator settings")
+        provider = value.get("provider", "local")
+        if provider not in PROVIDERS:
+            raise ValueError("Choose a judge provider: " + ", ".join(PROVIDERS))
         metrics = value.get("metrics")
         if (not isinstance(metrics, list) or len(metrics) > len(METRICS)
                 or not all(isinstance(key, str) and key in METRICS for key in metrics)
@@ -34,13 +39,22 @@ class Selection:
         endpoint = value.get("endpoint", cls.endpoint)
         if not isinstance(endpoint, str) or len(endpoint) > 512:
             raise ValueError("Invalid judge endpoint")
-        validate_loopback_endpoint(endpoint)
+        if PROVIDERS[provider].remote:
+            # Cloud judges always use the provider's official address.
+            endpoint = PROVIDERS[provider].base_url
+        else:
+            validate_loopback_endpoint(endpoint)
         if any(METRICS[key].judge for key in metrics) and not model.strip():
-            raise ValueError("Enter the judge model served at the local endpoint")
-        return cls(tuple(sorted(metrics)), model.strip(), endpoint.rstrip("/"))
+            raise ValueError("Enter the judge model name" if PROVIDERS[provider].remote
+                             else "Enter the judge model served at the local endpoint")
+        return cls(tuple(sorted(metrics)), model.strip(), endpoint.rstrip("/"), provider)
 
     def serialize(self):
-        return dict(metrics=list(self.metrics), model=self.model, endpoint=self.endpoint)
+        # API keys are never part of the saved selection.
+        data = dict(metrics=list(self.metrics), model=self.model, endpoint=self.endpoint)
+        if self.provider != "local":
+            data["provider"] = self.provider
+        return data
 
     @cached_property
     def rules(self):

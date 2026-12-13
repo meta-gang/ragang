@@ -8,7 +8,8 @@ from pathlib import Path
 
 from ragang.core.utils.cli import get_history, history_path, history_revision, update_history, read_queries, run_started_at
 from ragang.evaluator import safe_failure
-from ragang.toolkits.catalog import catalog
+from ragang.toolkits.catalog import METRICS, catalog, install_options
+from ragang.toolkits.judges import JUDGE_NOTICE, credential_status, providers, set_session_key
 from ragang.toolkits.selection import Selection, SelectionStore
 from ragang.toolkits.replay import evaluate_run
 from ragang.core.network.request_context import (
@@ -42,6 +43,7 @@ class Runner:
             "get-evaluator-selection": self._get_evaluator_selection,
             "save-evaluator-selection": self._save_evaluator_selection,
             "evaluate-saved-run": self._evaluate_saved_run,
+            "set-judge-key": self._set_judge_key,
         }
         if engine is None:
             self.topic_map = {"start!": self._start_react, **evaluator_topics}
@@ -62,7 +64,21 @@ class Runner:
 
     async def _get_evaluator_selection(self, msg, ws):
         selection = await asyncio.to_thread(self._selection_store.read)
-        await self._reply(ws, "evaluator-selection", {"selection": selection.serialize(), "catalog": catalog()})
+        await self._reply(ws, "evaluator-selection", self._evaluator_payload(selection))
+
+    @staticmethod
+    def _evaluator_payload(selection):
+        return {"selection": selection.serialize(), "catalog": catalog(), "providers": providers(),
+                "credentials": credential_status(), "install": install_options(), "judge_notice": JUDGE_NOTICE}
+
+    async def _set_judge_key(self, msg, ws):
+        """Hold a user-entered API key in memory for this dashboard process. The key is never echoed or saved."""
+        try:
+            set_session_key(msg.get("provider"), msg.get("api_key", ""))
+        except ValueError as exc:
+            await self._reply(ws, "judge-key", {"ok": False, "error": str(exc)})
+            return
+        await self._reply(ws, "judge-key", {"ok": True, "credentials": credential_status()})
 
     async def _save_evaluator_selection(self, msg, ws):
         try:
@@ -87,6 +103,8 @@ class Runner:
             await self._reply(ws, "evaluator-replay", {"ok": False, "error": safe_failure(exc)["message"]})
             return
         await self._start_react({}, ws)
+        if any(METRICS[key].judge for key in selection.metrics):
+            result["judge_notice"] = JUDGE_NOTICE
         await self._reply(ws, "evaluator-replay", {"ok": True, **result})
 
     def _install_status_callback(self):

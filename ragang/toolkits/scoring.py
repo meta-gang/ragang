@@ -9,11 +9,11 @@ from numbers import Real
 
 import httpx
 
-from ragang.calibration import LoopbackJudge
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.performance import Performance
 from ragang.evaluator import attach_evaluator_context, unscored_metric
 from ragang.toolkits.catalog import METRICS, package_version
+from ragang.toolkits.judges import PROVIDERS, JudgeCredentialsMissing, JudgeRequestError, open_judge
 
 
 BINDING = "toolkit-sample-v1"
@@ -53,10 +53,14 @@ class ToolkitMetric(BaseMetric):
         if spec.library == "ragchecker":
             self.configuration_version += "/" + (package_version("refchecker") or "uninstalled")
         if spec.judge:
+            provider = PROVIDERS[selection.provider]
             self.model = selection.model
-            self.temperature = 0
-            self.seed = 0
-            self.max_tokens = 2048
+            if provider.remote:
+                # Local judges keep their earlier provenance so saved configurations still match.
+                self.judge_provider = provider.key
+            self.temperature = provider.temperature
+            self.seed = provider.seed
+            self.max_tokens = provider.max_tokens
             self.connection_fingerprint = sha256(selection.endpoint.encode()).hexdigest()
         super().__init__(["sample." + field for field in spec.inputs])
 
@@ -109,7 +113,7 @@ def evaluate_selected(rules, row):
                     raise ImportError(spec.library)
                 if spec.judge and judge is None:
                     selection = rule._selection
-                    judge = stack.enter_context(LoopbackJudge(selection.endpoint, selection.model, max_tokens=rule.max_tokens))
+                    judge = stack.enter_context(open_judge(selection, rule.max_tokens))
                 if spec.library == "ragas":
                     from ragang.toolkits.ragas_metrics import score
                     value, evidence = run_async(lambda: score(key, row, judge))
@@ -126,10 +130,16 @@ def evaluate_selected(rules, row):
             except Exception as exc:
                 if isinstance(exc, MeasurementError):
                     kind, message = exc.kind, str(exc)
+                elif isinstance(exc, JudgeCredentialsMissing):
+                    env = " or ".join(PROVIDERS[str(exc)].key_env)
+                    kind, message = "judge_credentials_missing", f"Enter your API key for the judge, or set {env}."
                 elif isinstance(exc, (ImportError, ModuleNotFoundError)):
-                    kind, message = "evaluator_dependency_missing", f"Install the RAGANG {spec.library} extra in the evaluator environment."
-                elif isinstance(exc, httpx.HTTPError):
-                    kind, message = "judge_adapter_error", "The local judge did not complete the request. Check the model and its address."
+                    extra = "api" if getattr(exc, "name", None) == "anthropic" else spec.library
+                    kind, message = "evaluator_dependency_missing", f"Install the RAGANG {extra} extra in the evaluator environment."
+                elif isinstance(exc, (httpx.HTTPError, JudgeRequestError)):
+                    where = "Check the model name and your API account." if rule._selection.provider != "local" \
+                        else "Check the model and its address."
+                    kind, message = "judge_adapter_error", f"The judge did not complete the request. {where}"
                 else:
                     kind, message = "evaluator_error", f"{spec.name} could not complete the calculation ({type(exc).__name__})."
                 failure = {"type": kind, "message": message}

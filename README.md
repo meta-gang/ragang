@@ -14,21 +14,33 @@ RAGANG은 **내 RAG가 어떤 문서를 찾았고 그 문서로 어떤 답을 �
 
 ## 처음 실행하기
 
-Python 3.13 이상을 사용합니다. 저장소 폴더에서 사용할 평가 라이브러리를 한 번 설치하세요. 아래 명령은 Ragas와 RAGChecker를 함께 설치합니다. RAGChecker는 PyTorch도 설치하므로 다운로드에 시간이 걸릴 수 있습니다.
+Python 3.13 이상을 사용합니다. 기본 설치에는 내장 지표와 대시보드가 들어 있고, 다운로드는 약 0.18 GB입니다.
 
 ```bash
 git clone https://github.com/meta-gang/ragang.git
 cd ragang
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[ragas,ragchecker]"
+python -m pip install -e .
 ragang init my_project
 cd my_project
 ragang run -F sample_rag -Q custom/queries.txt
 ragang show -F sample_rag
 ```
 
-예제 프로젝트는 기본 설정으로 로컬에서 실행됩니다. 터미널에 표시되는 주소를 열어 **평가 결과**로 이동하세요. 내장 지표만 쓰려면 설치 명령을 `python -m pip install -e .`로 바꿀 수 있습니다. 한국어 어휘 지표에서 조사와 어미를 분리하려면 저장소 폴더에서 `python -m pip install -e ".[ko]"`로 Kiwi를 추가하세요. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
+예제 프로젝트는 기본 설정으로 로컬에서 실행됩니다. 터미널에 표시되는 주소를 열어 **평가 결과**로 이동하세요. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
+
+### 필요할 때만 추가로 설치하기
+
+아래 항목은 선택 설치입니다. 저장소 폴더에서 `python -m pip install -e ".[이름]"`으로 설치하고, 여러 개는 `".[ragas,api]"`처럼 쉼표로 이어 씁니다. 용량은 기본 설치에 더해 내려받는 양입니다(Linux x86_64, Python 3.13에서 2026-12-13에 측정). 실제 디스크 사용량은 압축이 풀리면서 더 커집니다.
+
+| 이름 | 추가되는 기능 | 추가 다운로드 |
+| --- | --- | --- |
+| `ko` | 한국어 어휘 지표에서 조사와 어미 분리(Kiwi) | 약 0.10 GB |
+| `ragas` | Ragas 지표 6개. Ragas의 사용 통계 전송은 RAGANG이 꺼 둡니다. | 약 0.11 GB |
+| `ragchecker` | RAGChecker 지표 11개. PyTorch와 NVIDIA CUDA 라이브러리(약 3.0 GB)가 함께 설치됩니다. | 약 3.2 GB |
+| `api` | Claude(Anthropic API) 판정 모델용 공식 SDK. OpenAI·Gemini 판정에는 추가 설치가 필요 없습니다. | 0.01 GB 미만 |
+| `units`, `ir` | 수량 단위 비교(Pint), 순위 지표(ir-measures) | 각각 0.01 GB 미만 |
 
 ## 어떤 지표부터 고를까요?
 
@@ -39,10 +51,21 @@ ragang show -F sample_rag
 | 찾아야 할 문서를 놓쳤나요? | Ragas ID Context Recall | 검색한 문서 ID, 질문별 정답 문서 ID |
 | 찾은 문서 중 쓸모 있는 문서가 얼마나 되나요? | Ragas ID Context Precision | 검색한 문서 ID, 질문별 정답 문서 ID |
 | 답변에 정해진 문구가 들어갔나요? | Ragas String Presence | 실제 답변, 기준 문구 |
-| 답변의 주장을 문서가 뒷받침하나요? | Ragas Faithfulness 또는 RAGChecker Faithfulness | 질문, 답변, 검색 문서, 로컬 판정 모델 |
-| 기준 답변에 담긴 사실을 빠짐없이 답했나요? | RAGChecker Claim Recall in Answer | 질문, 답변, 독립적으로 작성한 기준 답변, 로컬 판정 모델 |
+| 답변의 주장을 문서가 뒷받침하나요? | Ragas Faithfulness 또는 RAGChecker Faithfulness | 질문, 답변, 검색 문서, 판정 모델 |
+| 기준 답변에 담긴 사실을 빠짐없이 답했나요? | RAGChecker Claim Recall in Answer | 질문, 답변, 독립적으로 작성한 기준 답변, 판정 모델 |
 
-판정 모델이 필요한 항목에는 **판정 모델** 표시가 있습니다. 평가 서버에서 실행 중인 OpenAI 호환 로컬 모델의 이름과 주소를 입력하세요. ID와 문자열을 비교하는 Ragas 지표 4개는 모델 없이 계산할 수 있습니다. [지원 지표와 입력 예시](docs/evaluation/research-metrics.md)
+판정 모델이 필요한 항목에는 **판정 모델** 표시가 있습니다. ID와 문자열을 비교하는 Ragas 지표 4개는 모델 없이 계산할 수 있습니다. 판정 모델은 네 가지 중에서 고릅니다.
+
+| 제공자(`provider`) | 쓰는 곳 | 키 |
+| --- | --- | --- |
+| `local` (기본값) | 평가 서버의 OpenAI 호환 로컬 모델. 외부로 데이터가 나가지 않아 사내(온프레미스) 환경에 맞습니다. | 필요 없음 |
+| `openai` | OpenAI API | `OPENAI_API_KEY` |
+| `anthropic` | Anthropic API(Claude). 추천 모델은 `claude-opus-5-5`입니다. `api` 선택 설치가 필요합니다. | `ANTHROPIC_API_KEY`, 또는 `ant auth login` |
+| `gemini` | Google Gemini API | `GEMINI_API_KEY` 또는 `GOOGLE_API_KEY` |
+
+API 모델은 사용한 만큼 요금이 나오므로 키는 사용자가 직접 넣습니다. 환경 변수로 지정하거나, 대시보드가 보내는 `set-judge-key` 메시지로 실행 중인 프로세스 메모리에만 둡니다. 키는 선택 설정 파일, 실행 기록, 점수의 출처 정보 어디에도 저장되지 않습니다. 모델 이름은 각 제공자에서 쓰는 이름을 그대로 입력하세요.
+
+판정 모델이 매긴 점수와 주장별 판정 옆에는 다음 안내가 함께 표시됩니다. **"모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요."** 판정 모델이 틀린 답을 통과시킬 수 있으니, 중요한 결과는 표시된 근거 문장과 함께 확인하세요. [지원 지표와 입력 예시](docs/evaluation/research-metrics.md)
 
 점수가 **0**이면 계산을 마쳤고 해당 항목을 충족하지 못했거나 측정한 현상이 없었다는 뜻입니다. 예를 들어 정답 문서 재현율 0은 정답 문서를 하나도 찾지 못했다는 뜻이고, 환각 비율 0은 판정 모델이 근거 없는 주장을 찾지 못했다는 뜻입니다. **미평가**는 기준 답변처럼 필요한 자료가 부족한 경우입니다. **측정 실패**는 모델 연결이나 판정 응답에 문제가 생긴 경우입니다. 두 상태 모두 점수 칸에 `—`가 표시됩니다.
 
