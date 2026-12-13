@@ -1,6 +1,6 @@
 # Dependency Risk & Security Audit
 
-기준일: 2026-08-20
+기준일: Python 2026-08-20, npm 2026-12-13
 
 ## Overview & Policy
 
@@ -27,27 +27,13 @@ Backend test suite runs offline without external network dependencies.
 
 ---
 
-## Frontend Dependency Risk Assessment (`frontend/`)
+## Frontend Dependencies (`frontend/`)
 
-### Audit Summary
-- `npm audit`: 13 package nodes (7 High, 6 Moderate, 0 Critical)
-- Underlying Unique Advisories: 8
-- P0/P1 Critical Exploits: **0**
-- P2 Accepted Operational Risks: **8**
-- Security Status: **ACCEPTED RISK (Build-Time / Development-Only Isolation)**
+- `npm audit`: 0 critical, 0 high, 22 moderate package nodes from 7 advisories.
+- The remaining advisories affect `css-what`, `glob` and `minimatch`, which are used only by build and lint tools. They are not part of the JavaScript shipped in `ragang/web/`.
+- Patched versions that upstream packages do not request yet are pinned with `overrides` in `frontend/package.json`.
 
-### Detailed Advisory Classification
-
-| Package / Advisory | Severity | Dependency Path | Context & Exposure | Risk Level | Mitigation & Recommendation |
-| --- | --- | --- | --- | --- | --- |
-| `minimatch` [GHSA-3ppc-4f35-3m26](https://github.com/advisories/GHSA-3ppc-4f35-3m26) | High | `@typescript-eslint/parser` → `minimatch` | Development / Linting only; not bundled into browser runtime | P2 (Accepted) | Upgrade to ESLint 8 / TypeScript-ESLint 8 in dedicated maintenance branch. |
-| `minimatch` [GHSA-7r86-cg39-jmmj](https://github.com/advisories/GHSA-7r86-cg39-jmmj) | High | `@typescript-eslint/parser` → `minimatch` | Development / Linting only; not bundled | P2 (Accepted) | Same as above. |
-| `minimatch` [GHSA-23c5-xmqv-rm74](https://github.com/advisories/GHSA-23c5-xmqv-rm74) | High | `@typescript-eslint/parser` → `minimatch` | Development / Linting only; not bundled | P2 (Accepted) | Same as above. |
-| `react-router` [GHSA-wrjc-x8rr-h8h6](https://github.com/advisories/GHSA-wrjc-x8rr-h8h6) | Moderate | `react-router-dom@6.30.6` | Runtime static client hash routing (`#/dashboard`, `#/test`, `#/run-queries`). No untrusted dynamic URL targets. | P2 (Accepted) | Keep HashRouter; plan React Router 7 migration with browser verification. |
-| `react-router` [GHSA-337j-9hxr-rhxg](https://github.com/advisories/GHSA-337j-9hxr-rhxg) | Moderate | `react-router-dom@6.30.6` | SSR hydration error deserialization. RAGANG uses client-only static SPA (no SSR). Unreachable. | P2 (Accepted) | Safe in client-side SPA bundle. |
-| `serialize-javascript` [GHSA-5c6j-r48x-rmvq](https://github.com/advisories/GHSA-5c6j-r48x-rmvq) | High | `css-minimizer-webpack-plugin@5.0.1` | Build-time CSS minimization only; processes trusted source files. | P2 (Accepted) | Major plugin upgrade scheduled for compatibility track. |
-| `serialize-javascript` [GHSA-qj8w-gfj5-8c6v](https://github.com/advisories/GHSA-qj8w-gfj5-8c6v) | Moderate | `css-minimizer-webpack-plugin@5.0.1` | Build-time CSS minimization only | P2 (Accepted) | Same as above. |
-| `uuid` [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq) | Moderate | `webpack-dev-server@5.2.6` → `sockjs` | Dev-server only; not packaged in production web bundle. | P2 (Accepted) | Isolated from production bundle. |
+See [frontend/DEPENDENCY_RISK.md](../../frontend/DEPENDENCY_RISK.md) for each remaining advisory and the pinned versions.
 
 ---
 

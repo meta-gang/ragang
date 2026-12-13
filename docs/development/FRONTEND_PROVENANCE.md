@@ -2,6 +2,25 @@
 
 2026-12-13부터 UI 소스는 이 저장소의 `frontend/`에 있다. 그 전 기록의 커밋은 별도 UI 저장소(`RAG-APP-UI`, 이후 `ragang-frontend`)의 것이다.
 
+## 2026-12-13 npm 패키지 보안 업데이트
+
+UI 소스는 이 저장소 커밋 `7c25df5ef070c2cbdbfdf1131cc6e51235664cc5`의 `frontend/`이다. Node 26.10.0으로 `npm ci` 후 빌드했고, 다른 폴더에서 한 빌드와 파일 이름·내용이 모두 같다. UI 테스트 127개와 타입 검사를 통과했다. `react-router-dom`을 6.30.6에서 7.18.7로 올렸으며 화면 경로는 그대로다. [남은 보안 권고](../../frontend/DEPENDENCY_RISK.md)
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `848.2c3b2b1b965bd56c8ef2.js` | `69e79ad9d3d24089d40bd991d4f5e6987486ba9b8892f59fa0f88880998b2300` |
+| `848.2c3b2b1b965bd56c8ef2.js.LICENSE.txt` | `094c09dd9a1c32399df9c83b9eb719dc338e666f67f79d22b22421ab98722ddc` |
+| `848.2c3b2b1b965bd56c8ef2.js.map` | `98c1a8be2ed34b1623f9bcf062825ce08f3a50ef8d73ce2165bc44585624e495` |
+| `index.html` | `7c9e65bafc3a923565895dbebe303105635927ad0c78d7a111923881ac9cf14a` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.c0b061b503ec5bfa93f5.js` | `162efb08d6d66d98facdd087bd146ab195d57aa22322d0a04a5148ad34de6fdc` |
+| `main.c0b061b503ec5bfa93f5.js.map` | `4e381201ba90fd8a27f9e589a265e9e2073dca5fe522cfeb0441f19254469900` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `c98c2f941a89d69eb11861ff77df13ad8c728d6c6613b24885772c5839673c25` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-13 UI 소스를 `frontend/`로 이동
 
 UI 소스는 이 저장소 커밋 `a69b30e472a5c12fd6a0ff443802c70e42c9c903`의 `frontend/`이다. 새로 복제한 저장소에서 Node 26.10.0으로 `npm ci` 후 두 번 빌드했다. 두 빌드 모두 바로 아래 기록한 `ragang/web/` 파일과 이름·내용이 같아 배포 파일은 바꾸지 않았다. UI 테스트 127개와 타입 검사를 통과했다.

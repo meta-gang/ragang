@@ -1,15 +1,15 @@
 # 생성 자산 목록
 
-2026-12-13 기준으로 커밋 `a69b30e472a5c12fd6a0ff443802c70e42c9c903`의 `frontend/`에서 빌드한 파일입니다.
+2026-12-13 기준으로 커밋 `7c25df5ef070c2cbdbfdf1131cc6e51235664cc5`의 `frontend/`에서 빌드한 파일입니다.
 
-- `ragang/web/843.54bdf7878d775662b85a.js`
-- `ragang/web/843.54bdf7878d775662b85a.js.LICENSE.txt`
-- `ragang/web/843.54bdf7878d775662b85a.js.map`
+- `ragang/web/848.2c3b2b1b965bd56c8ef2.js`
+- `ragang/web/848.2c3b2b1b965bd56c8ef2.js.LICENSE.txt`
+- `ragang/web/848.2c3b2b1b965bd56c8ef2.js.map`
 - `ragang/web/2bc582461caf4e05b51d42787b901205.woff2`
 - `ragang/web/index.html`
 - `ragang/web/licenses/Pretendard-LICENSE.txt`
-- `ragang/web/main.34c04b6a0df11c196054.js`
-- `ragang/web/main.34c04b6a0df11c196054.js.map`
+- `ragang/web/main.c0b061b503ec5bfa93f5.js`
+- `ragang/web/main.c0b061b503ec5bfa93f5.js.map`
 - `ragang/web/main.css`
 - `ragang/web/main.css.map`
 - `ragang/web/service-worker.js`
