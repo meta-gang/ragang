@@ -3,6 +3,7 @@ from ragang.core.bases.datas.performance import Performance
 from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
+from ragang.judge_availability import note_judge_problem
 from ragang.metrics.builtin._validation import (
     judge_failure, judge_text, parse_judge_json, text_input_failure, valid_text,
 )
@@ -492,18 +493,16 @@ def _judge_array(text: str) -> list:
 def _request_judge(adapter, prompt: str, query: str) -> str:
     if adapter is None:
         raise JudgeAdapterError("Judge adapter is not configured")
-    response = adapter.request(prompt, query)
+    try:
+        response = adapter.request(prompt, query)
+    except Exception as error:
+        if kind := note_judge_problem(error):
+            raise JudgeAdapterError("Judge adapter failed to return a response", kind) from None
+        raise
     if not isinstance(response, dict) or "error" in response:
-        known_errors = {
-            "Timeout": "TimeoutError", "TimeoutError": "TimeoutError",
-            "ReadTimeout": "ReadTimeout", "ConnectTimeout": "ConnectTimeout",
-            "HTTPStatusError": "HTTPStatusError", "HTTPError": "HTTPError",
-            "ConnectionError": "ConnectionError", "ConnectError": "ConnectError",
-            "RequestException": "RequestException",
-        }
-        error = response.get("error") if isinstance(response, dict) else None
-        kind = known_errors.get(error, "judge_adapter_error") if isinstance(error, str) else "judge_adapter_error"
-        raise JudgeAdapterError("Judge adapter failed to return a response", kind)
+        if kind := note_judge_problem(response):
+            raise JudgeAdapterError("Judge adapter failed to return a response", kind)
+        raise JudgeAdapterError("Judge adapter failed to return a response")
     text = response.get("text")
     if not isinstance(text, str) or not text.strip():
         raise JudgeAdapterError("Judge adapter returned no text")

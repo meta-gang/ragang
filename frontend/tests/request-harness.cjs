@@ -132,6 +132,7 @@ function pageHarness(page = 'TestQuery', link = transport(), recoilInitial, loca
     './transformData': loadTS('src/pages/Dashboard/transformData.ts'),
     '../../globals/styles/color': loadTS('src/globals/styles/color.ts'),
     './DashboardEmptyState': { DashboardEmptyState: () => null },
+    './RunHistory': { RunHistory: () => null },
     './EvaluatorSelection': { EvaluatorSelection: () => null, EvaluatorResults: () => null },
     './EvaluationOverview': { EvaluationOverview: () => null },
     '../../i18n': { ...loadTS('src/i18n/index.ts'), useLanguage: () => 'ko' },

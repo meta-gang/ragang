@@ -91,7 +91,7 @@ class JudgeAcceptanceTests(unittest.TestCase):
         result = A2RYNFaithfulnessMetricSingleCall(["ret.docs", "out.gen"],
             llm_adapter=ConstantLLMAdapter({"error": "ReadTimeout", "body": "private-content"})).evaluate(["doc"], "answer")
         self.assertFalse(result.did_eval)
-        self.assertEqual(result.failure["type"], "ReadTimeout")
+        self.assertEqual(result.failure["type"], "judge_timeout")
         self.assertNotIn("private-content", json.dumps(result.serialize()))
 
     def test_hybrid_rejects_replaced_duplicated_and_missing_claims(self):
@@ -125,7 +125,7 @@ class JudgeAcceptanceTests(unittest.TestCase):
                 {"text": '[{"claim":"first","grounded":true}]'}, {"error": "TimeoutError"}]))
         result = judge.evaluate(["doc"], "answer")
         self.assertFalse(result.did_eval)
-        self.assertEqual(result.failure["type"], "TimeoutError")
+        self.assertEqual(result.failure["type"], "judge_timeout")
 
     def test_invalid_limits_and_claim_extraction_are_rejected(self):
         for value in (0, -1, True):

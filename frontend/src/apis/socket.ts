@@ -156,8 +156,9 @@ export class SocketClient {
         return false;
       }
     }
-    // Settings edits and API keys are sent now or not at all. A key must never wait in the queue.
-    if (['save-evaluator-selection', 'evaluate-saved-run', 'set-judge-key'].includes(message?.topic)) return false;
+    // Settings edits, deletions and API keys are sent now or not at all. A key must never wait in the queue.
+    if (['save-evaluator-selection', 'evaluate-saved-run', 'set-judge-key', 'delete-run'].includes(message?.topic))
+      return false;
     if (!execution && !this.messageQueue.some((queued) => JSON.stringify(queued) === JSON.stringify(message)))
       this.messageQueue.push(message);
     return false;

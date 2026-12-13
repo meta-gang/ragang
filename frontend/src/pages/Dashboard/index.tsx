@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
 import { dashboardResultState } from '../../globals/recoil/atoms';
 import { EvaluatorSelection, EvaluatorResults } from './EvaluatorSelection';
+import { RunHistory } from './RunHistory';
 import { socket } from '../../apis/socket';
 import { EvaluationOverview } from './EvaluationOverview';
 import { DashboardView } from './DashboardView';
@@ -363,6 +364,19 @@ export const DashboardPage: React.FC = () => {
           <span role="status">{t(connection)}</span>
         </S.ControlAction>
       </S.RunControls>
+      <RunHistory
+        runs={runs}
+        labels={runLabels}
+        onDeleted={(keys) => {
+          const remaining = runs.filter((run) => !keys.includes(run.timestamp));
+          setRuns(remaining);
+          if (!selectedRun || !keys.includes(selectedRun.timestamp)) return;
+          const latest = remaining.at(-1);
+          setSelectedTimestamp(latest ? runKey(latest) : '');
+          setSelectedModule('');
+          resetView();
+        }}
+      />
       <EvaluatorSelection
         historyKey={selectedRun?.persisted === false ? undefined : selectedRun?.timestamp}
         onResult={(id) => {

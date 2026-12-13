@@ -109,4 +109,6 @@ class Performance:
         if self.__did_eval:
             unit_separator = "" if self.__unit == "%" else " "
             return f'{self.__metric}: {self.__score:.2f}{unit_separator}{self.__unit}'
-        return f"{self.__metric}: not evaluated"
+        failure = self.__failure if isinstance(self.__failure, dict) else {}
+        reason = failure.get("message") or failure.get("type")
+        return f"{self.__metric}: not evaluated" + (f" ({reason})" if reason else "")

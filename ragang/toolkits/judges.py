@@ -17,6 +17,7 @@ import threading
 import httpx
 
 from ragang.calibration import LoopbackJudge
+from ragang.judge_availability import CREDENTIALS, UNREACHABLE, JudgeUnavailable, outage_kind
 
 
 JUDGE_NOTICE = {
@@ -73,11 +74,21 @@ _lock = threading.Lock()
 
 
 class JudgeCredentialsMissing(RuntimeError):
-    """Raised before any request when a cloud judge has no credential."""
+    """Raised when a cloud judge has no credential or rejects it."""
+
+    outage_kind = CREDENTIALS
 
 
 class JudgeRequestError(RuntimeError):
-    """The provider did not complete a request; the metric stays not evaluated."""
+    """The provider did not complete a request; the metric stays not evaluated.
+
+    Attributes:
+        outage_kind: Reason from ``ragang.judge_availability`` when the provider was unavailable.
+    """
+
+    def __init__(self, message="", outage_kind=None):
+        super().__init__(message)
+        self.outage_kind = outage_kind
 
 
 def set_session_key(provider, api_key):
@@ -222,7 +233,7 @@ class AnthropicJudge:
         except self._anthropic.AuthenticationError:
             raise JudgeCredentialsMissing(self.provider.key) from None
         except (self._anthropic.APIStatusError, self._anthropic.APIConnectionError) as exc:
-            raise JudgeRequestError(type(exc).__name__) from None
+            raise JudgeRequestError(type(exc).__name__, outage_kind(exc) or outage_kind({"error": type(exc).__name__})) from None
         except TypeError as exc:
             # The SDK raises TypeError when no credential can be resolved.
             if "authentication" in str(exc).lower() or "api_key" in str(exc).lower():
@@ -260,3 +271,29 @@ def open_judge(selection, max_tokens):
     if not api_key:
         raise JudgeCredentialsMissing(provider.key)
     return _Closing(OpenAICompatibleJudge(provider, selection.model, api_key))
+
+
+def check_judge(selection, *, timeout=5):
+    """Check that a judge can be asked at all, before any answer is evaluated.
+
+    A cloud provider is not contacted. Only a missing key is reported, and the first request decides
+    the rest. The Anthropic SDK may find a login that is not an environment variable, so it decides too.
+
+    Args:
+        selection: Judge settings.
+        timeout: Seconds to wait for a local server.
+
+    Raises:
+        JudgeUnavailable: If the local server does not answer or the API key is missing.
+    """
+    provider = PROVIDERS[selection.provider]
+    if provider.remote:
+        if provider.key != "anthropic" and not _credential(provider):
+            raise JudgeUnavailable(CREDENTIALS)
+        return
+    try:
+        # Any HTTP answer proves that a server is running. Not every server lists its models.
+        with httpx.Client(trust_env=False, follow_redirects=False, timeout=timeout) as client:
+            client.get(selection.endpoint.rstrip("/") + "/models")
+    except httpx.HTTPError:
+        raise JudgeUnavailable(UNREACHABLE) from None

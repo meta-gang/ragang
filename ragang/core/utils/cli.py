@@ -1,7 +1,9 @@
+import errno
 import importlib.util
 import json
 import os
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime, timezone
@@ -70,9 +72,36 @@ def run_started_at(states) -> str | None:
     return None
 
 
+class LockTimeout(TimeoutError):
+    """Another process kept a lock for too long."""
+
+
+def _try_lock(lock) -> bool:
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError as error:
+        if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            raise
+        return False
+
+
 @contextmanager
-def file_lock(path: Path):
-    """Serialize writers across processes using a dedicated lock file."""
+def file_lock(path: Path, *, timeout: float | None = None):
+    """Serialize writers across processes using a dedicated lock file.
+
+    Args:
+        path: Lock file. It is created when needed and never removed.
+        timeout: Seconds to wait for the lock. ``None`` waits until it is free.
+
+    Raises:
+        LockTimeout: If the lock is still taken after ``timeout`` seconds.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'a+b') as lock:
         os.chmod(lock.name, 0o600)
@@ -82,6 +111,13 @@ def file_lock(path: Path):
                 lock.write(b'0')
                 lock.flush()
             lock.seek(0)
+        if timeout is not None:
+            deadline = time.monotonic() + timeout
+            while not _try_lock(lock):
+                if time.monotonic() >= deadline:
+                    raise LockTimeout("The history is in use by another process.")
+                time.sleep(0.05)
+        elif os.name == 'nt':
             msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
         else:
             import fcntl
@@ -93,6 +129,7 @@ def file_lock(path: Path):
                 lock.seek(0)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
             else:
+                import fcntl
                 fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
