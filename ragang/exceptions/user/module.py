@@ -44,3 +44,12 @@ class ModuleOutputException(Exception):
 
 class MissingMetricInput(ModuleOutputException):
     """An executed module did not supply a value referenced by a metric."""
+
+
+class ModuleCopyException(TypeError):
+    """A module, or a value it exchanges, cannot be copied for an isolated execution."""
+    def __init__(self, module_id: str, part: str, cause: BaseException):
+        super().__init__(
+            f"Module '{module_id}' cannot run in isolation: {part} cannot be copied "
+            f"({type(cause).__name__}: {cause}). Keep clients, locks and connections as attributes of the "
+            f"module or its adapters, and return plain data from execute().")

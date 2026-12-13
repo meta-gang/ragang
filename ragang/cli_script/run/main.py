@@ -7,6 +7,7 @@ from ragang.core.utils.ansi_styler import ANSIStyler
 from ragang.core.utils.cli import update_history, read_queries
 from ragang.core.utils.modules import create_engine
 from ragang.exceptions.user.cli import NotAllowedQueryFileException
+from ragang.exceptions.user.module import ModuleCopyException
 
 
 def run(args: Namespace):
@@ -40,6 +41,8 @@ def run(args: Namespace):
     previous = {name: set(cont.storage.results) for name, cont in engine.containers.items()}
     try:
         result = engine.invoke_batch(queries)
+    except ModuleCopyException as exc:
+        raise SystemExit(str(exc)) from None
     finally:
         if args.save:
             for name, cont in engine.containers.items():
