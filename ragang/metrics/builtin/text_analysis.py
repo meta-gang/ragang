@@ -24,10 +24,17 @@ Backends
     Only the dependency-free column, even when the packages are installed.
 ``whitespace``
     The legacy ``str.split()`` behavior with no normalization or stopwords.
+
+Long documents
+--------------
+Kiwi slows down sharply as a text grows, so Korean text above ``KIWI_CHUNK_CHARS`` is divided at line
+or sentence ends and the parts are analyzed in parallel. Shorter texts are analyzed whole. Every
+character is always analyzed. The metrics of one request share the result through a bounded cache.
 """
 
 from __future__ import annotations
 
+from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 from functools import lru_cache
 from hashlib import sha256
@@ -55,6 +62,10 @@ _KOREAN_UNITS = frozenset("일 월 년 시 시간 분 초 개 개월 명 원 번
 _SUDACHI_CONTENT_TAGS = frozenset({"名詞", "動詞", "形容詞", "形状詞", "副詞", "接頭辞", "接尾辞"})
 # Share of Kana from which Han characters are read as Japanese instead of Chinese.
 _KANA_SHARE = 0.05
+# Kiwi reads a text of this length as a whole. Its result rarely depends on words further away.
+KIWI_CHUNK_CHARS = 10_000
+# Line ends are preferred to sentence ends, and those to any other space.
+_CHUNK_ENDS = tuple(re.compile(pattern) for pattern in (r"\n", r"(?<=[.!?。])\s", r"\s"))
 # SudachiPy rejects inputs above 49,149 bytes.
 _SEGMENT_CHARS = 10_000
 
@@ -99,8 +110,8 @@ def _runs() -> re.Pattern:
     groups = [f"(?P<{locale}>[{block}]+)" for locale, block in _SEGMENTED.items()]
     return re.compile("|".join([
         f"(?P<ko>[{_HANGUL}]+)", f"(?P<cjk>[{_HAN}{_KANA}]+)", *groups,
-        # Decimals, thousands separators, dates and version numbers stay in one piece.
-        f"(?P<number>\\d+(?:[.,]\\d+)+(?!{letter}))",
+        # Decimals, thousands separators, dates and version numbers stay in one piece, also before a unit.
+        f"(?P<number>\\d+(?:[.,]\\d+){{1,8}})",
         f"(?P<word>{letter}(?:{letter}|[{''.join(marks)}])*)",
     ]))
 
@@ -118,6 +129,66 @@ def _strip_korean_suffix(token: str) -> str:
     return token
 
 
+def _chunks(text: str) -> list[str]:
+    """Divide text for Kiwi at natural ends. Joined together, the parts equal the text."""
+    parts, start = [], 0
+    while len(text) - start > KIWI_CHUNK_CHARS:
+        middle, limit = start + KIWI_CHUNK_CHARS // 2, start + KIWI_CHUNK_CHARS
+        end = limit
+        for pattern in _CHUNK_ENDS:
+            ends = [match.end() for match in pattern.finditer(text, middle, limit)]
+            if ends:
+                end = ends[-1]
+                break
+        parts.append(text[start:end])
+        start = end
+    parts.append(text[start:])
+    return parts
+
+
+class _AnalysisCache:
+    """Least recently used results, bounded by the number of distinct words they hold.
+
+    The keys contain a digest instead of the text, so documents are not kept in memory.
+    """
+
+    def __init__(self, capacity: int):
+        self.capacity = capacity
+        self._entries: OrderedDict = OrderedDict()
+        self._size = 0
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            if key not in self._entries:
+                return None
+            self._entries.move_to_end(key)
+            return self._entries[key][0]
+
+    def put(self, key, value, size: int) -> None:
+        # The fixed part stands for the entry itself, so many short texts are bounded as well.
+        size += 16
+        with self._lock:
+            if key in self._entries or size > self.capacity:
+                return
+            self._entries[key] = value, size
+            self._size += size
+            while self._size > self.capacity:
+                self._size -= self._entries.popitem(last=False)[1][1]
+
+
+@dataclass(frozen=True)
+class _Profile:
+    """What has to be known about a text before its language is decided."""
+    kana: int
+    han: int
+    words: dict[str, frozenset[str]]
+    # Kinds of runs. ``kana`` marks a run that is Japanese whatever the context says.
+    kinds: frozenset[str]
+
+
+# About 50 MB at most.
+_cache = _AnalysisCache(500_000)
 _lock = threading.Lock()
 _kiwi_instance = None
 _sudachi_dictionary = None
@@ -281,27 +352,45 @@ class TextAnalyzer:
         """
         if self.resolved_backend == "whitespace":
             return LexicalContext(segmenters=("whitespace",))
-        texts = [self._normalize(text) for text in texts]
-        kana = sum(len(_KANA_CHAR.findall(text)) for text in texts)
-        han = "zh"
-        if kana and kana / (kana + sum(len(_HAN_CHAR.findall(text)) for text in texts)) >= _KANA_SHARE:
-            han = "ja"
+        profiles = [self._profile(text) for text in texts]
+        kana, characters = sum(p.kana for p in profiles), sum(p.kana + p.han for p in profiles)
+        han = "ja" if kana and kana / characters >= _KANA_SHARE else "zh"
         words: dict[str, set[str]] = {}
-        segmenters = set()
-        for text in texts:
-            for match in _runs().finditer(text):
-                kind, run = match.lastgroup, match.group()
-                segmenters.add(self._segmenter(kind, run, han))
-                if kind == "word" and (script := _word_script(run)):
-                    words.setdefault(script, set()).add(run)
-        return LexicalContext(han, self._function_words(words) if self._by_language else {}, tuple(sorted(segmenters)))
+        for profile in profiles:
+            for script, used in profile.words.items():
+                words.setdefault(script, set()).update(used)
+        kinds = frozenset().union(*(profile.kinds for profile in profiles))
+        return LexicalContext(han, self._function_words(words) if self._by_language else {},
+                              tuple(sorted({self._segmenter(kind, han) for kind in kinds})))
 
-    def _segmenter(self, kind: str, run: str, han: str) -> str:
+    @classmethod
+    def _profile(cls, text: str) -> _Profile:
+        key = ("profile", cls._digest(text))
+        if (cached := _cache.get(key)) is not None:
+            return cached
+        normalized = cls._normalize(text)
+        words: dict[str, set[str]] = {}
+        kinds = set()
+        for match in _runs().finditer(normalized):
+            kind, run = match.lastgroup, match.group()
+            kinds.add("kana" if kind == "cjk" and _KANA_CHAR.search(run) else kind)
+            if kind == "word" and (script := _word_script(run)):
+                words.setdefault(script, set()).add(run)
+        profile = _Profile(len(_KANA_CHAR.findall(normalized)), len(_HAN_CHAR.findall(normalized)),
+                           {script: frozenset(used) for script, used in words.items()}, frozenset(kinds))
+        _cache.put(key, profile, sum(map(len, words.values())))
+        return profile
+
+    @staticmethod
+    def _digest(text: str) -> bytes:
+        return sha256(text.encode("utf-8", "surrogatepass")).digest()
+
+    def _segmenter(self, kind: str, han: str) -> str:
         if kind == "ko":
             return "kiwi" if self.resolved_backend == "kiwi" else "korean-rules"
         if kind in ("word", "number"):
             return "words"
-        if kind == "cjk" and (han == "ja" or _KANA_CHAR.search(run)):
+        if kind == "kana" or kind == "cjk" and han == "ja":
             return "sudachi" if self._use_sudachi else "character-pairs"
         return "icu" if self._use_icu else "character-pairs"
 
@@ -315,50 +404,85 @@ class TextAnalyzer:
         if self.resolved_backend == "whitespace":
             return text.split()
         context = context or self.context([text])
-        text = self._normalize(text)
-        found: list[tuple[int, str, str]] = []
-        if self.resolved_backend == "kiwi" and _HANGUL_CHAR.search(text):
-            found += self._korean_morphemes(text)
-        for match in _runs().finditer(text):
-            kind, run, start = match.lastgroup, match.group(), match.start()
-            if kind == "ko":
-                if self.resolved_backend != "kiwi":
-                    term, before = _strip_korean_suffix(run), text[start - 1:start]
-                    # ``KX2400은`` leaves a particle and ``30일`` a unit, which Kiwi drops as well.
-                    if not (before.isalnum() and run in _KOREAN_SUFFIXES or before.isdigit() and term in _KOREAN_UNITS):
-                        found.append((start, "ko", term))
-            elif kind in ("word", "number"):
-                found.append((start, _word_script(run) or "", run))
-            else:
-                found += [(start + offset, language, term) for offset, language, term in self._segment(kind, run, context.han)]
-        found.sort(key=lambda item: item[0])
-        return [term for _, script, term in found
-                if term and term not in self.stopwords and term not in context.stopwords.get(script, ())]
+        found = sorted(self._pieces(text, context.han), key=lambda piece: piece[0])
+        return [term for _, script, term in found if self._counts_as_content(script, term, context)]
+
+    def term_counts(self, text: str, context: LexicalContext | None = None) -> Counter:
+        """Return how often each content term occurs.
+
+        Unlike ``tokens``, this reuses the analysis of a text that another metric already analyzed.
+
+        Args:
+            text: Text to analyze.
+            context: Decisions from ``context`` for texts that are compared. By default the text decides.
+        """
+        if self.resolved_backend == "whitespace":
+            return Counter(text.split())
+        context = context or self.context([text])
+        key = (self.resolved_backend, self._use_sudachi, self._use_icu, context.han, self._digest(text))
+        counts = _cache.get(key)
+        if counts is None:
+            counts = Counter((script, term) for _, script, term in self._pieces(text, context.han))
+            _cache.put(key, counts, len(counts))
+        content = Counter()
+        for (script, term), count in counts.items():
+            if self._counts_as_content(script, term, context):
+                content[term] += count
+        return content
 
     def terms(self, text: str, context: LexicalContext | None = None) -> set[str]:
         """Return the distinct content terms."""
-        return set(self.tokens(text, context))
+        return set(self.term_counts(text, context))
+
+    def _counts_as_content(self, script: str, term: str, context: LexicalContext) -> bool:
+        return bool(term) and term not in self.stopwords and term not in context.stopwords.get(script, ())
+
+    def _pieces(self, text: str, han: str):
+        """Yield ``(position, script or language, term)`` for every term, before stopwords are removed."""
+        text = self._normalize(text)
+        if self.resolved_backend == "kiwi" and _HANGUL_CHAR.search(text):
+            yield from self._korean_morphemes(text)
+        for match in _runs().finditer(text):
+            kind, run, start = match.lastgroup, match.group(), match.start()
+            if kind == "ko":
+                if self.resolved_backend == "kiwi":
+                    continue
+                term, before = _strip_korean_suffix(run), text[start - 1:start]
+                # ``KX2400은`` leaves a particle and ``30일`` a unit, which Kiwi drops as well.
+                if not (before.isalnum() and run in _KOREAN_SUFFIXES or before.isdigit() and term in _KOREAN_UNITS):
+                    yield start, "ko", term
+            elif kind in ("word", "number"):
+                yield start, _word_script(run) or "", run
+            else:
+                for offset, language, term in self._segment(kind, run, han):
+                    yield start + offset, language, term
 
     @staticmethod
-    def _korean_morphemes(text: str) -> list[tuple[int, str, str]]:
-        found, prefix = [], None
-        for token in _kiwi().tokenize(text):
-            if not _HANGUL_CHAR.search(token.form):
-                prefix = None
-                continue
-            tag = token.tag.split("-")[0]
-            if tag == "XPN" and token.form in _KOREAN_NEGATIONS:
-                prefix = token
-                continue
-            if tag in _KIWI_CONTENT_TAGS:
-                attached = prefix is not None and prefix.start + prefix.len == token.start
-                found.append((token.start, "ko", (prefix.form if attached else "") + token.form))
+    def _korean_morphemes(text: str):
+        # Parts without Hangul would only cost time. Given a list, Kiwi uses all processor cores.
+        parts, start = [], 0
+        for part in _chunks(text):
+            if _HANGUL_CHAR.search(part):
+                parts.append((start, part))
+            start += len(part)
+        for (start, _), tokens in zip(parts, _kiwi().tokenize([part for _, part in parts])):
             prefix = None
-        return found
+            for token in tokens:
+                if not _HANGUL_CHAR.search(token.form):
+                    prefix = None
+                    continue
+                tag = token.tag.split("-")[0]
+                if tag == "XPN" and token.form in _KOREAN_NEGATIONS:
+                    prefix = token
+                    continue
+                if tag in _KIWI_CONTENT_TAGS:
+                    attached = prefix is not None and prefix.start + prefix.len == token.start
+                    yield start + token.start, "ko", (prefix.form if attached else "") + token.form
+                prefix = None
 
     def _segment(self, kind: str, run: str, han: str) -> list[tuple[int, str, str]]:
         """Split a run without spaces into ``(offset, language, term)``."""
-        segmenter = self._segmenter(kind, run, han)
+        segmenter = self._segmenter("kana" if kind == "cjk" and _KANA_CHAR.search(run) else kind, han)
         if segmenter == "character-pairs":
             return [(0, "", pair) for pair in _character_pairs(run)]
         found = []

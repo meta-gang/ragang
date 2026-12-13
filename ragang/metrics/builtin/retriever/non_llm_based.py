@@ -132,11 +132,10 @@ class KeywordMatchingMetric(_LexicalMetric):
             return self._no_terms(scope)
         scores = []
         for doc in ret_docs:
-            doc_tokens = self._analyzer.tokens(doc, context)
-            if not doc_tokens:
+            doc_terms = self._analyzer.term_counts(doc, context)
+            if not doc_terms:
                 continue
-            matched_tokens = sum(1 for token in doc_tokens if token in query_terms)
-            scores.append(matched_tokens / len(doc_tokens))
+            scores.append(sum(doc_terms[term] for term in query_terms) / doc_terms.total())
         scope["documents_evaluated"] = len(scores)
         if not scores:
             return self._no_terms(scope)
