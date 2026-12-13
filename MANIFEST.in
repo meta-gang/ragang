@@ -1,5 +1,5 @@
 include setup.py build_support.py
-include docs/images/evaluator-selection.png docs/images/evaluator-results.png docs/validation/images/redesign-2026/graph-overview.png
+include docs/images/diagnosis.png docs/images/evaluator-results.png docs/images/evaluator-selection.png docs/images/graph-run.png docs/images/language-english.png docs/images/overview.png docs/images/run-comparison.png
 include docs/evaluation/external-requests.md docs/validation/OBSERVED_RAG_RELEASE.md
 include docs/evaluation/research-metrics.md docs/validation/RESEARCH_METRICS_KO.md
 include docs/validation/KOREAN_JUDGE_CALIBRATION.md docs/research/company-korean-sources.md

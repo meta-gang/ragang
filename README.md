@@ -1,20 +1,18 @@
 # RAGANG
 
-RAGANG은 **내 RAG가 어떤 문서를 찾았고 그 문서로 어떤 답을 만들었는지** 살펴보는 Python 평가 프레임워크입니다. 검색기를 바꾸거나 프롬프트를 고친 뒤 같은 질문을 다시 실행하면, 어느 질문이 좋아졌고 어디서 문제가 생겼는지 대시보드에서 확인할 수 있습니다.
+RAGANG은 **내 RAG가 어떤 문서를 찾았고 그 문서로 어떤 답을 만들었는지** 살펴보는 Python 평가 프레임워크입니다. 정답 데이터가 없어도 검색과 답변을 단계별로 측정하고, 문제가 생긴 질문을 근거 문서와 함께 대시보드에서 확인합니다. 정답 데이터가 있으면 정답을 쓰는 지표도 함께 고를 수 있습니다.
 
 [![Python 3.13+](https://img.shields.io/badge/Python-3.13%2B-blue)](https://www.python.org/downloads/) [![License MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-## 대시보드 둘러보기
+![질문 실행 결과와 지표별 점수 분포를 보여 주는 RAGANG 대시보드](docs/images/overview.png)
 
-| 화면 | 여기서 할 수 있는 일 |
-| --- | --- |
-| <img src="docs/images/evaluator-selection.png" alt="Ragas와 RAGChecker 지표를 고르는 화면" width="420"> | **평가할 항목 고르기** · 각 지표 옆에서 답하려는 질문과 필요한 자료를 읽고, 이 흐름의 새 요청에 적용합니다. |
-| <img src="docs/images/evaluator-results.png" alt="한국어 질문에서 계산된 지표별 점수와 측정 상태" width="420"> | **결과 읽기** · 질문을 고르면 지표별 점수와 평가 상태가 보입니다. 주장별 근거가 있는 지표는 이름을 펼쳐 검색 원문과 대조할 수 있습니다. |
-| <img src="docs/validation/images/redesign-2026/graph-overview.png" alt="모듈과 분기 사이의 연결을 나타낸 RAG 그래프" width="420"> | **실행 경로 따라가기** · RAGANG 모듈로 구성한 그래프에서 검색, 생성, 재시도가 어떤 순서로 일어났는지 확인합니다. |
+<sub>이 문서의 화면은 가상의 사내 규정과 질문, 미리 정한 판정 응답으로 만든 예시입니다. 실제 모델의 성능을 나타내지 않습니다.</sub>
+
+[처음 실행하기](#처음-실행하기) · [사용할 수 있는 기능](#사용할-수-있는-기능) · [점수 읽는 법](#점수-읽는-법) · [운영 중인 RAG 연결하기](#운영-중인-rag-연결하기) · [내 RAG를 모듈로 실행하기](#내-rag를-모듈로-실행하기)
 
 ## 처음 실행하기
 
-Python 3.13 이상을 사용합니다. 기본 설치에는 내장 지표와 대시보드가 들어 있고, 다운로드는 약 0.18 GB입니다.
+Python 3.13 이상이 필요합니다. 기본 설치에는 내장 지표와 대시보드가 들어 있습니다.
 
 ```bash
 git clone https://github.com/meta-gang/ragang.git
@@ -28,50 +26,146 @@ ragang run -F sample_rag -Q custom/queries.txt
 ragang show -F sample_rag
 ```
 
-예제 프로젝트는 기본 설정으로 로컬에서 실행됩니다. 터미널에 표시되는 주소를 열어 **평가 결과**로 이동하세요. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
+예제 프로젝트는 API 키나 외부 모델 없이 로컬에서 실행됩니다. 예제의 답변은 문서에서 발췌한 문장이므로 설치와 화면을 확인하는 용도로 쓰세요. `ragang show`를 실행하면 브라우저에서 `http://127.0.0.1:8080`이 열립니다. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
 
-### 필요할 때만 추가로 설치하기
+## 사용할 수 있는 기능
 
-아래 항목은 선택 설치입니다. 저장소 폴더에서 `python -m pip install -e ".[이름]"`으로 설치하고, 여러 개는 `".[ragas,api]"`처럼 쉼표로 이어 씁니다. 용량은 기본 설치에 더해 내려받는 양입니다(Linux x86_64, Python 3.13에서 2026-12-13에 측정). 실제 디스크 사용량은 압축이 풀리면서 더 커집니다.
+### 평가 지표
 
-| 이름 | 추가되는 기능 | 추가 다운로드 |
+| 확인할 내용 | 내장 지표 | 정답 데이터 |
 | --- | --- | --- |
-| `ko` | 한국어 어휘 지표에서 조사와 어미 분리(Kiwi) | 약 0.10 GB |
-| `ragas` | Ragas 지표 6개. Ragas의 사용 통계 전송은 RAGANG이 꺼 둡니다. | 약 0.11 GB |
-| `ragchecker` | RAGChecker 지표 11개. PyTorch와 NVIDIA CUDA 라이브러리(약 3.0 GB)가 함께 설치됩니다. | 약 3.2 GB |
-| `api` | Claude(Anthropic API) 판정 모델용 공식 SDK. OpenAI·Gemini 판정에는 추가 설치가 필요 없습니다. | 0.01 GB 미만 |
-| `units`, `ir` | 수량 단위 비교(Pint), 순위 지표(ir-measures) | 각각 0.01 GB 미만 |
+| 검색 문서에 질문의 핵심 단어가 있는지 | Query Term Coverage, Keyword Matching, Jaccard | 필요 없음 |
+| 질문과 문서의 뜻이 가까운지, 검색 결과가 다양한지 | 코사인 유사도, 임베딩 거리, Diversity | 필요 없음 |
+| 찾은 문서만으로 답할 수 있는지 | Context Sufficiency | 필요 없음 |
+| 답변의 주장을 문서가 뒷받침하는지 | 주장별 Faithfulness, Answer Context Similarity | 필요 없음 |
+| 답변이 질문과 관련 있는지, 답변을 피했는지 | 답변 관련성, Answer Abstention | 필요 없음 |
+| 질문의 세부 항목을 빠짐없이 다뤘는지 | Subquestion Coverage | 질문별 확인 항목 |
+| 관련 문서를 위쪽에 찾았는지 | Recall@k, RR@k, nDCG@k | 질문별 관련 문서 |
+| 금액·기간 같은 수치가 단위까지 맞는지 | Exact Quantity Check | 기대하는 값 |
 
-## 어떤 지표부터 고를까요?
+임베딩 유사도와 거리 지표에는 임베딩 모델이, 문맥 충분성·주장 근거·답변 회피 같은 지표에는 판정 모델이 필요합니다. 모델은 Ollama, OpenAI, Gemini 어댑터로 연결하거나 직접 만든 어댑터를 씁니다.
 
-**평가 결과 → Ragas · RAGChecker 지표 선택**을 여세요. 선택한 지표는 **새 요청에 적용**을 누른 시점부터 흐름별로 저장됩니다. 이미 받아 둔 답변은 실행을 고르고 **선택한 실행 평가**를 누르세요. 기존 질문·문서·답변으로 별도의 평가 기록을 만듭니다.
+- **한국어 어휘 분석:** 어휘 지표는 `환불은`과 `환불`을 같은 단어로 셉니다. `ko`를 설치하면 Kiwi 형태소 분석기를 쓰고, 없으면 조사와 어미를 간단한 규칙으로 떼어 냅니다.
+- **업무 기준:** 고객 지원, 금융, 제조 등 업무별 기본 프로필에서 시작해 우리 팀의 통과 기준을 등록합니다. [업무 프로필](docs/evaluation/work-profiles.md)
+- **사용자 지표:** `CustomMetric`을 상속해 직접 만든 지표를 같은 화면에서 봅니다.
+
+모든 지표의 계산식과 한계는 [지표 목록](docs/evaluation/metrics.md)에 있습니다.
+
+### Ragas와 RAGChecker 지표 선택
+
+대시보드에서 Ragas 지표 6개와 RAGChecker 지표 11개를 고릅니다. 지표마다 답하려는 질문과 필요한 자료가 함께 표시되고, 설치되지 않은 도구에는 설치 명령과 다운로드 용량이 나옵니다.
+
+![Ragas와 RAGChecker 지표, 판정 모델 제공자를 고르는 화면](docs/images/evaluator-selection.png)
 
 | 궁금한 점 | 골라 볼 지표 | 필요한 자료 |
 | --- | --- | --- |
-| 찾아야 할 문서를 놓쳤나요? | Ragas ID Context Recall | 검색한 문서 ID, 질문별 정답 문서 ID |
-| 찾은 문서 중 쓸모 있는 문서가 얼마나 되나요? | Ragas ID Context Precision | 검색한 문서 ID, 질문별 정답 문서 ID |
-| 답변에 정해진 문구가 들어갔나요? | Ragas String Presence | 실제 답변, 기준 문구 |
-| 답변의 주장을 문서가 뒷받침하나요? | Ragas Faithfulness 또는 RAGChecker Faithfulness | 질문, 답변, 검색 문서, 판정 모델 |
-| 기준 답변에 담긴 사실을 빠짐없이 답했나요? | RAGChecker Claim Recall in Answer | 질문, 답변, 독립적으로 작성한 기준 답변, 판정 모델 |
+| 찾아야 할 문서를 놓쳤나요? | Ragas ID Context Recall | 검색한 문서 ID, 정답 문서 ID |
+| 찾은 문서 중 정답 문서가 얼마나 되나요? | Ragas ID Context Precision | 검색한 문서 ID, 정답 문서 ID |
+| 답변에 정해진 문구가 들어갔나요? | Ragas String Presence | 답변, 기준 문구 |
+| 답변의 주장을 문서가 뒷받침하나요? | Ragas 또는 RAGChecker Faithfulness | 질문, 답변, 검색 문서, 판정 모델 |
+| 기준 답변의 사실을 빠짐없이 답했나요? | RAGChecker Claim Recall in Answer | 질문, 답변, 기준 답변, 판정 모델 |
 
-판정 모델이 필요한 항목에는 **판정 모델** 표시가 있습니다. ID와 문자열을 비교하는 Ragas 지표 4개는 모델 없이 계산할 수 있습니다. 판정 모델은 네 가지 중에서 고릅니다.
+**새 요청에 적용**을 누르면 그때부터 들어오는 요청을 선택한 지표로 평가합니다. [지원 지표와 입력 예시](docs/evaluation/research-metrics.md)
 
-| 제공자(`provider`) | 쓰는 곳 | 키 |
+### 판정 모델 고르기
+
+Ragas와 RAGChecker의 판정 모델은 네 가지 제공자 중에서 고릅니다.
+
+| 제공자 | 쓰는 곳 | 키 |
 | --- | --- | --- |
-| `local` (기본값) | 평가 서버의 OpenAI 호환 로컬 모델. 외부로 데이터가 나가지 않아 사내(온프레미스) 환경에 맞습니다. | 필요 없음 |
+| `local` (기본값) | 평가 서버에서 실행하는 OpenAI 호환 모델. 판정할 질문과 문서를 외부로 보내지 않습니다. | 필요 없음 |
 | `openai` | OpenAI API | `OPENAI_API_KEY` |
-| `anthropic` | Anthropic API(Claude). 추천 모델은 `claude-opus-5-5`입니다. `api` 선택 설치가 필요합니다. | `ANTHROPIC_API_KEY`, 또는 `ant auth login` |
+| `anthropic` | Anthropic API. `api` 선택 설치가 필요합니다. | `ANTHROPIC_API_KEY` |
 | `gemini` | Google Gemini API | `GEMINI_API_KEY` 또는 `GOOGLE_API_KEY` |
 
-API 모델은 사용한 만큼 요금이 나오므로 키는 사용자가 직접 넣습니다. 환경 변수로 지정하거나, 대시보드가 보내는 `set-judge-key` 메시지로 실행 중인 프로세스 메모리에만 둡니다. 키는 선택 설정 파일, 실행 기록, 점수의 출처 정보 어디에도 저장되지 않습니다. 모델 이름은 각 제공자에서 쓰는 이름을 그대로 입력하세요.
+API 제공자를 고르면 질문, 답변, 검색 문서가 해당 회사로 전송되고 사용한 만큼 요금이 나옵니다. 키는 환경 변수로 지정하거나 대시보드에 입력합니다. 대시보드에 입력한 키는 실행 중인 프로세스의 메모리에만 있으며 설정 파일과 평가 기록에는 저장되지 않습니다.
 
-판정 모델이 매긴 점수와 주장별 판정 옆에는 다음 안내가 함께 표시됩니다. **"모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요."** 판정 모델이 틀린 답을 통과시킬 수 있으니, 중요한 결과는 표시된 근거 문장과 함께 확인하세요. [지원 지표와 입력 예시](docs/evaluation/research-metrics.md)
+### 주장별 판정 근거
 
-점수가 **0**이면 계산을 마쳤고 해당 항목을 충족하지 못했거나 측정한 현상이 없었다는 뜻입니다. 예를 들어 정답 문서 재현율 0은 정답 문서를 하나도 찾지 못했다는 뜻이고, 환각 비율 0은 판정 모델이 근거 없는 주장을 찾지 못했다는 뜻입니다. **미평가**는 기준 답변처럼 필요한 자료가 부족한 경우입니다. **측정 실패**는 모델 연결이나 판정 응답에 문제가 생긴 경우입니다. 두 상태 모두 점수 칸에 `—`가 표시됩니다.
+질문을 고르면 지표별 점수와 평가 상태가 나옵니다. 지표를 펼치면 답변의 주장마다 근거가 있는지, 판정 모델이 왜 그렇게 판단했는지 읽고 검색한 원문과 대조할 수 있습니다.
 
-## 이미 운영 중인 RAG 연결하기
+![답변의 주장 두 개 중 하나는 근거가 있고 하나는 근거가 부족하다고 표시한 화면](docs/images/evaluator-results.png)
 
-LangGraph, Haystack, LlamaIndex 또는 자체 서비스의 최종 응답 처리 지점에서 질문·답변·검색 문서를 한 번 기록하세요. `append_observation`은 로컬 파일에 요청을 추가합니다. 평가는 별도의 RAGANG 프로세스가 맡습니다.
+판정 모델이 매긴 결과에는 다음 안내가 함께 표시됩니다. **"모델이 판정한 결과라 정확하지 않을 수 있어요. 한 번 확인해 주세요."** 사람이 정답을 붙인 질문이 있으면 `ragang calibrate`로 로컬 판정 모델이 얼마나 자주 틀리는지 먼저 재 볼 수 있습니다.
+
+### 저장한 답변 다시 평가하기
+
+서비스에서 기록한 답변은 RAG를 다시 실행하지 않고 다른 지표로 평가할 수 있습니다. 실행과 지표를 고르고 **선택한 실행 평가**를 누르면 저장된 질문·문서·답변을 평가해 별도의 실행으로 남깁니다. 원래 결과는 바뀌지 않습니다.
+
+### 실행 비교
+
+검색기나 프롬프트를 바꾸기 전과 후의 실행을 같은 질문끼리 비교합니다. 평가 조건이 같고 양쪽 모두 점수가 있는 질문만 계산에 넣습니다.
+
+![두 배포의 지표별 평균과 차이를 나란히 보여 주는 표](docs/images/run-comparison.png)
+
+터미널에서는 점수가 오르거나 내린 질문 수와 차이의 95% 구간까지 확인합니다. 구간이 0을 포함하면 그 차이를 개선이나 악화로 단정하기 어렵습니다. 공통 질문이 너무 적으면 구간을 계산하지 않습니다.
+
+```bash
+ragang compare -F sample_rag
+```
+
+이 명령은 가장 최근 실행 두 개를 비교하므로 저장된 실행이 두 개 이상 있어야 합니다. 검색 문서를 빼거나 섞거나 다른 문서를 넣어 결과가 얼마나 달라지는지도 시험할 수 있습니다. [검색 변형 실험](docs/evaluation/counterfactual.md)
+
+### 원인 진단
+
+실행 실패, 빈 검색 결과, 반복 실행, 측정 실패처럼 기록에서 확인한 사실과 규칙으로 추정한 원인을 나누어 보여 줍니다. 예를 들어 문서가 부족한데도 답한 질문을 찾아내고 다음에 확인할 일을 제안합니다.
+
+![검색 문맥이 부족한데 답변한 질문과 다음 확인 항목을 보여 주는 진단 화면](docs/images/diagnosis.png)
+
+### 그래프 실행과 실시간 검증
+
+선형 흐름뿐 아니라 분기, 병합, 재시도가 있는 RAG를 실행합니다. **실시간 검증**에서 질문을 하나 보내면 지나간 모듈과 실행 횟수, 실패한 단계가 그래프에 표시됩니다. **일괄 평가**에서는 질문 파일을 골라 한 번에 실행합니다.
+
+![두 검색기로 나뉘었다가 합쳐지고 한 번 재시도한 RAG 그래프](docs/images/graph-run.png)
+
+`max_steps`로 반복 횟수를 제한하며, 중간에 실패한 실행도 실패 지점까지 기록합니다. [그래프·순환 실행 안내](docs/graph-rag/execution-trace.md)
+
+### 평가 질문 생성
+
+PDF 문서에서 평가용 질문을 만들어 `datas/queries/generated/`에 저장합니다. 저장한 파일은 **일괄 평가**에서 고를 수 있습니다. 기본 설정은 로컬 Ollama 모델을 사용하며 `settings.py`에서 OpenAI나 Gemini로 바꿀 수 있습니다.
+
+```bash
+ragang query-gen -D datas/docs -Q generated.json
+```
+
+### 한국어·영어 화면
+
+왼쪽 메뉴의 **언어**에서 한국어와 영어를 바꿉니다. 질문, 답변, 문서는 원래 언어로 표시됩니다.
+
+![영어로 전환한 RAGANG 대시보드](docs/images/language-english.png)
+
+### 선택 설치
+
+필요한 기능만 저장소 폴더에서 추가로 설치합니다. 여러 개는 쉼표로 잇습니다.
+
+```bash
+python -m pip install -e ".[ragas,ko]"
+```
+
+| 이름 | 추가되는 기능 | 추가 다운로드 |
+| --- | --- | --- |
+| `ko` | Kiwi 한국어 형태소 분석 | 약 0.10 GB |
+| `ragas` | Ragas 지표. Ragas의 사용 통계 전송은 꺼져 있습니다. | 약 0.11 GB |
+| `ragchecker` | RAGChecker 지표. PyTorch와 NVIDIA CUDA 라이브러리를 포함합니다. | 약 3.2 GB |
+| `api` | Anthropic 판정 모델용 SDK | 0.01 GB 미만 |
+| `units` | 단위가 있는 수치 비교 | 0.01 GB 미만 |
+| `ir` | Recall@k, RR@k, nDCG@k | 0.01 GB 미만 |
+
+기본 설치는 약 0.18 GB를 내려받습니다. 용량은 Linux x86_64와 Python 3.13 기준이며, 설치 후 디스크 사용량은 더 큽니다.
+
+## 점수 읽는 법
+
+| 표시 | 뜻 |
+| --- | --- |
+| **0점** | 계산을 마친 유효한 점수입니다. 정답 문서 재현율 0은 정답 문서를 하나도 찾지 못했다는 뜻이고, 환각 비율 0은 근거 없는 주장을 찾지 못했다는 뜻입니다. |
+| **미평가** | 기준 답변이나 검색 문서처럼 계산에 필요한 자료가 부족합니다. |
+| **측정 실패** | 모델 연결이나 판정 응답에 문제가 있어 점수를 쓸 수 없습니다. |
+
+미평가와 측정 실패는 평균에서 빠집니다. 지표마다 단위와 좋은 방향이 다르므로 RAGANG은 여러 지표를 하나의 종합 점수로 합치지 않습니다. 평가 완료 비율도 정답률이 아닙니다. [평가 기준](docs/evaluation/EVALUATION.md)
+
+## 운영 중인 RAG 연결하기
+
+LangGraph, Haystack, LlamaIndex 또는 직접 만든 서비스에서 최종 답변을 내보내는 곳에 기록 코드를 한 번 넣습니다. `append_observation`은 로컬 파일에 요청을 추가하고, 평가는 별도의 RAGANG 프로세스가 맡습니다.
 
 ```python
 from ragang.observations import append_observation
@@ -88,16 +182,21 @@ append_observation(
 )
 ```
 
-같은 프로젝트 폴더에서 두 명령을 각각 다른 터미널에 실행하세요. 첫 번째는 새 요청을 계속 평가하고, 두 번째는 저장한 결과를 보여줍니다. 기준 답변이나 정답 문서 ID는 해당 자료가 있을 때만 기록하세요. [외부 RAG 연동과 재시도](docs/evaluation/external-requests.md)
+평가 프로젝트 폴더에서 두 명령을 각각 다른 터미널에 실행합니다. 첫 번째는 새 요청을 계속 평가하고, 두 번째는 저장한 결과를 보여 줍니다.
 
 ```bash
 ragang observe -F support --input requests.jsonl --follow
+```
+
+```bash
 ragang show -F support --history-only
 ```
 
+`reference`(기준 답변)와 `reference_ids`(정답 문서 ID)는 자료가 있을 때만 넣으세요. 앞선 대화가 있는 질문, 실패한 요청, 평가 지표 설정은 [외부 RAG 연동 안내](docs/evaluation/external-requests.md)에 있습니다.
+
 ## 내 RAG를 모듈로 실행하기
 
-직접 실행하는 RAG는 프로젝트의 `manager.py`에 모듈을 등록합니다. 아래 예제의 검색 문서와 답변을 만드는 부분을 자신의 검색기·생성기 호출로 바꿔 보세요.
+RAGANG에서 직접 실행할 RAG는 프로젝트의 `manager.py`에 모듈로 등록합니다. 아래 예제에서 문서와 답변을 만드는 부분을 자신의 검색기와 생성기 호출로 바꾸세요.
 
 <!-- executable-example: minimal-manager -->
 ```python
@@ -129,12 +228,29 @@ ragang run -F my_rag -Q custom/queries.txt
 ragang show -F my_rag
 ```
 
-예제의 Jaccard 지표는 질문과 문서에 공통으로 나오는 단어의 비율을 측정합니다. 답변에 근거가 있는지 확인하려면 Faithfulness를 함께 선택하세요. [지표별 입력·단위와 해석](docs/evaluation/metrics.md)
+단계를 나눌 때는 `Linker("retrieval")`처럼 이전 모듈을 연결합니다. 지표의 `"retrieval.ret_docs"`는 해당 모듈이 반환한 값의 이름을 가리킵니다. 동기식 모델이나 DB 호출은 `asyncio.to_thread()`로 감싸면 화면 갱신이 멈추지 않습니다. 분기와 재시도가 있는 예제는 [복합 그래프 예제](examples/advanced_graph_demo/README.md)를 참고하세요.
 
-단계를 나눌 때는 `Linker("retrieval")`처럼 이전 모듈을 연결합니다. Metric의 `"retrieval.ret_docs"`는 해당 모듈 출력의 키를 참조합니다. 동기식 모델·DB 호출은 `asyncio.to_thread()` 또는 비동기 어댑터로 연결해 화면 갱신을 막지 않게 하세요.
+질문, 검색 문서, 답변은 프로젝트의 `history/`에 저장됩니다. 민감한 자료가 있으면 접근 권한을 정하고 Git에 올리지 마세요.
 
-## 그래프와 실행 비교
+## 저장소 구성
 
-여러 검색기를 병렬로 실행하거나 답변 검증 후 다시 검색하는 RAG는 모듈, 의존성, 종료 조건으로 구성합니다. 그래프 화면에서 실제로 지난 경로를 살펴보고 질문 상세에서 각 반복의 검색 문서와 답변을 대조하세요. [그래프·순환 실행 안내](docs/graph-rag/execution-trace.md)
+| 경로 | 내용 |
+| --- | --- |
+| `ragang/` | Python 패키지: 실행 엔진, 지표, CLI, 로컬 서버 |
+| `ragang/web/` | 빌드된 대시보드. 직접 수정하지 않습니다. |
+| `frontend/` | 대시보드의 React·TypeScript 소스 |
+| `examples/` | 로컬 실행, 복합 그래프, 업무 프로필, 외부 RAG 연동 예제 |
+| `tests/` | Python 테스트 |
+| `docs/` | 지표, 평가 기준, 개발 문서 |
 
-같은 질문과 지표로 두 실행을 비교하면 검색 변화와 생성 변화를 따로 살펴볼 수 있습니다. 주장별 결과는 판정 모델의 판단이므로 중요한 오류는 표시된 원문과 함께 확인하세요. [지표별 식과 해석](docs/evaluation/metrics.md) · [평가 계약](docs/evaluation/EVALUATION.md) · [전체 문서](docs/README.md)
+대시보드를 수정하려면 `frontend/`에서 검사하고 빌드합니다. 결과는 `frontend/dist/`에 생기며, `ragang/web/`에 설치하는 순서는 [배포 절차](docs/development/RELEASE.md)를 따릅니다.
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run typecheck
+npm run build
+```
+
+Python 테스트는 저장소 폴더에서 `python -m unittest discover -s tests`로 실행합니다. [개발 안내](docs/development/DEVELOPMENT.md) · [구조](docs/architecture/overview.md) · [전체 문서](docs/README.md)
