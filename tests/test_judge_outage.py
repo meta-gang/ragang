@@ -8,6 +8,7 @@ from argparse import Namespace
 from pathlib import Path
 import socket
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +35,12 @@ REQUEST = httpx.Request("POST", "http://127.0.0.1/v1")
 def event(number):
     return {"request_id": f"r{number}", "release": "v1", "query": f"환불 기간 {number}", "answer": "14일입니다.",
             "documents": ["환불 기간은 14일입니다."], "reference": "14일"}
+
+
+async def dispatched(runner, message):
+    """Dispatch a dashboard message and wait for the work that it started."""
+    await runner.dispatch(message, object())
+    await asyncio.gather(*runner._background_tasks)
 
 
 class Judge:
@@ -71,12 +78,12 @@ class ClassificationTests(unittest.TestCase):
             (requests.exceptions.ReadTimeout(), "judge_timeout"), (ConnectionRefusedError(), "judge_unreachable"),
             (status(401), "judge_credentials_rejected"), (status(403), "judge_credentials_rejected"),
             (status(404), "judge_address_not_found"), (status(429), "judge_rate_limited"), (status(503), "judge_unreachable"),
-            (status(400), None), (status(500), None), (ValueError("x"), None), (RuntimeError("unavailable"), None),
+            (status(400), None), (status(500), "judge_server_error"), (ValueError("x"), None), (RuntimeError("unavailable"), None),
             (judges.JudgeCredentialsMissing("openai"), "judge_credentials_missing"),
             (JudgeRequestError(JudgeProblem("judge_unreachable")), "judge_unreachable"),
             (JudgeRequestError(JudgeProblem("judge_request_rejected", 400)), None),
             ({"error": "ConnectionError"}, "judge_unreachable"), ({"error": "HTTPStatusError", "status_code": 401}, "judge_credentials_rejected"),
-            ({"error": "HTTPStatusError", "status_code": 500}, None), ({"error": "incomplete_completion"}, None),
+            ({"error": "HTTPStatusError", "status_code": 500}, "judge_server_error"), ({"error": "incomplete_completion"}, None),
             ({"text": ""}, None), (None, None),
         ]
         for problem, expected in cases:
@@ -195,6 +202,23 @@ class ObserveCommandTests(ProjectCase):
         self.assertIn("1 saved, 0 already recorded, 0 rejected, 1 skipped.", out)
         self.assertEqual(self.saved(), {"r1"})
 
+    def test_follow_does_not_wait_forever_for_a_request_that_fails_on_the_server(self):
+        server_error = JudgeRequestError(JudgeProblem("judge_server_error", 500))
+        out, err, code, _ = self.run_observe(Judge(*[server_error] * 3), 2, follow=True)
+        self.assertIn("1 saved, 0 already recorded, 0 rejected, 1 skipped.", out)
+        self.assertEqual(self.saved(), {"r1"})
+
+    def test_server_errors_are_not_saved_and_the_next_run_evaluates_them(self):
+        server_error = JudgeRequestError(JudgeProblem("judge_server_error", 500))
+        judge = Judge(*[server_error] * 50)
+        out, err, code, _ = self.run_observe(judge, 6)
+        self.assertIn("0 saved, 0 already recorded, 0 rejected, 6 skipped.", out)
+        self.assertIn("server's log", out)
+        self.assertEqual((code, judge.calls, self.saved()), (1, 3, set()))
+        out, _, code, _ = self.run_observe(Judge(), 6)
+        self.assertIn("6 saved, 0 already recorded, 0 rejected.", out)
+        self.assertEqual((code, len(self.saved())), (0, 6))
+
 
 class RescoreTests(ProjectCase):
     def setUp(self):
@@ -226,11 +250,44 @@ class RescoreTests(ProjectCase):
         for selection, code in ((local, "judge_unreachable"), (cloud, "judge_credentials_missing")):
             SelectionStore(self.root, "support").save(Selection.parse(selection))
             with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
-                asyncio.run(runner.dispatch({"topic": "evaluate-saved-run", "history_key": self.key,
-                                             "selection": selection}, object()))
+                asyncio.run(dispatched(runner, {"topic": "evaluate-saved-run", "history_key": self.key,
+                                                "selection": selection}))
             topic, payload = replies[-1]
             self.assertEqual((topic, payload["ok"], payload["code"]), ("evaluator-replay", False, code))
             self.assertEqual(list(self.runs()), [self.key])
+
+    def test_a_slow_judge_check_does_not_hold_the_other_messages(self):
+        replies = []
+        release = threading.Event()
+
+        class Handler:
+            subscribers = {}
+
+            async def send(self, ws, topic, payload):
+                replies.append(topic)
+
+            async def broadcast(self, topic, payload):
+                pass
+
+        def slow_probe(selection):
+            release.wait(10)
+            return {"seconds": 0, "structured_output": "json_schema", "model_listed": None}
+
+        async def scenario():
+            runner = Runner(Handler(), None, "support", history_root=self.root)
+            selection = {"metrics": [], "model": "m"}
+            await runner.dispatch({"topic": "check-judge", "selection": selection}, object())
+            await runner.dispatch({"topic": "get-evaluator-selection"}, object())
+            await runner.dispatch({"topic": "delete-run", "history_key": "missing"}, object())
+            answered_first = list(replies)
+            release.set()
+            await asyncio.gather(*runner._background_tasks)
+            return answered_first
+
+        with patch("ragang.core.network.runner.probe_judge", slow_probe):
+            answered_first = asyncio.run(scenario())
+        self.assertEqual(answered_first, ["evaluator-selection", "run-deleted"])
+        self.assertEqual(replies[-1], "judge-check")
 
     def test_interrupted_rescore_continues_in_the_same_run(self):
         selection = Selection.parse({"metrics": ["ragas.exact_match"]})

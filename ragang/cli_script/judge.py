@@ -29,10 +29,10 @@ _KOREAN = {
 _TEXT = {
     "ko": {"connected": "연결됨: {model} · 응답 시간 {seconds}초", "mode": "구조화 출력 방식: {mode}",
            "unlisted": "서버의 모델 목록에 이 이름이 없습니다. 서버가 이미 올린 다른 모델로 답했을 수 있습니다.",
-           "reply": "서버 응답: {reply}"},
+           "reply": "서버 응답: {reply}", "no_model": "판정 모델 이름을 --model로 입력하세요."},
     "en": {"connected": "Connected: {model}, answered in {seconds} s", "mode": "Structured output: {mode}",
            "unlisted": "The server does not list this name. It may have answered with another model that it loaded.",
-           "reply": "Server reply: {reply}"},
+           "reply": "Server reply: {reply}", "no_model": "Enter the judge model name with --model."},
 }
 
 
@@ -63,6 +63,9 @@ def run_check(args):
     logging.getLogger("httpx").setLevel(logging.WARNING)
     language = _language()
     text = _TEXT[language]
+    if not args.model.strip():
+        # The dashboard refuses an empty name too. A server that answers any name would report success.
+        raise SystemExit(text["no_model"])
     try:
         selection = Selection.parse({"metrics": [], "model": args.model, "endpoint": args.endpoint,
                                      "provider": args.provider})

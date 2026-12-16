@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 import ragang.cli_script.entry as entry
 import ragang.cli_script.show.main as show
+from ragang.cli_script import judge as judge_command
+from ragang.cli_script.run.main import run as run_query
 from ragang.cli_script.init.main import run as run_init
 from ragang.core.network.runner import Runner
 from ragang.exceptions.user.cli import NoEntryPointException, NotAllowedQueryFileException
@@ -179,6 +181,34 @@ class CliNetworkRegressionTests(unittest.TestCase):
             asyncio.run(runner._run_and_broadcast(failing_operation))
 
         self.assertEqual(broadcasted, ["failed-query"])
+
+
+class CliInputTests(unittest.TestCase):
+    def test_run_names_a_wrong_query_file_before_building_the_flows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "datas/queries/custom").mkdir(parents=True)
+            cases = {"custom/q.json": "custom/**/file.txt", "../q.txt": "custom/**/file.txt",
+                     "custom/missing.txt": "Query file not found: datas/queries/custom/missing.txt"}
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                for path, message in cases.items():
+                    with self.subTest(path=path), patch("ragang.cli_script.run.main.create_engine") as create, \
+                            self.assertRaises(SystemExit) as caught:
+                        run_query(SimpleNamespace(flow_id="f", query_path=path, save=False))
+                    self.assertIn(message, str(caught.exception.code))
+                    create.assert_not_called()
+            finally:
+                os.chdir(old_cwd)
+
+    def test_judge_check_refuses_an_empty_model_name(self):
+        for model in ("", "  "):
+            with self.subTest(model=model), patch("ragang.cli_script.judge.probe_judge") as probe, \
+                    patch.dict("os.environ", {"LC_ALL": "en_US.UTF-8"}), self.assertRaises(SystemExit) as caught:
+                judge_command.run_check(SimpleNamespace(model=model, endpoint="http://127.0.0.1:8080/v1",
+                                                        provider="local"))
+            self.assertIn("model name", str(caught.exception.code))
+            probe.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import time
 
-from ragang.judge_availability import MAX_CONSECUTIVE_OUTAGES, TIMEOUT, JudgeUnavailable
+from ragang.judge_availability import MAX_CONSECUTIVE_OUTAGES, TRANSIENT, JudgeUnavailable
 from ragang.metrics.builtin.retriever.non_llm_based import JaccardSimilarityMetric
 from ragang.observations import ObservationError, ObservationEvaluator
 
@@ -74,16 +74,17 @@ def _record_when_available(worker, event, number):
     """Record one event of a live feed, waiting for as long as the judge is unavailable.
 
     Raises:
-        JudgeUnavailable: If the judge answers other requests but repeatedly runs out of time on this one.
+        JudgeUnavailable: If the judge repeatedly runs out of time or fails on this request, which may
+            concern this request only.
     """
-    delay, timeouts = _FIRST_DELAY, 0
+    delay, transient = _FIRST_DELAY, 0
     waiting = False
     while True:
         try:
             result = worker.record(event)
         except JudgeUnavailable as exc:
-            timeouts = timeouts + 1 if exc.kind == TIMEOUT else 0
-            if timeouts == MAX_CONSECUTIVE_OUTAGES:
+            transient = transient + 1 if exc.kind in TRANSIENT else 0
+            if transient == MAX_CONSECUTIVE_OUTAGES:
                 raise
             waiting = True
             print(f"Line {number} is waiting: {exc} Next attempt in {delay} s.", file=sys.stderr, flush=True)

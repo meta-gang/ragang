@@ -22,6 +22,10 @@ from ragang.core.network.request_context import (
 from ragang.exceptions.user.cli import NotAllowedQueryFileException
 
 
+# Topics that wait for a judge. They run beside the connection's other messages instead of blocking them.
+BACKGROUND_TOPICS = frozenset({"check-judge", "evaluate-saved-run"})
+
+
 def _ts_str() -> str:
     kst = dt.timezone(dt.timedelta(hours=9))
     return dt.datetime.now(tz=kst).strftime("%Y%m%d-%H:%M")
@@ -50,6 +54,8 @@ class Runner:
         self._execution_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
         self._judge_check_lock = asyncio.Lock()
+        self._replay_lock = asyncio.Lock()
+        self._background_tasks: set[asyncio.Task] = set()
         self._requests: dict[str, dict] = {}
         self._request_tasks: set[asyncio.Task] = set()
         self.max_request_records = 1024
@@ -138,8 +144,10 @@ class Runner:
             selection = await asyncio.to_thread(self._selection_store.read)
             if Selection.parse(msg.get("selection")) != selection:
                 raise ValueError("Settings changed. Reload the selection before evaluating.")
-            result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
-                                             self.flow_id, history_key, selection)
+            # One evaluation at a time, so that two clicks do not write the same run twice.
+            async with self._replay_lock:
+                result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
+                                                 self.flow_id, history_key, selection)
         except JudgeUnavailable as exc:
             await self._reply(ws, "evaluator-replay", {"ok": False, "code": exc.kind, "error": exc.problem.message,
                                                         **exc.problem.context()})
@@ -324,7 +332,7 @@ class Runner:
         """Reject new requests, cancel the running ones and report them as failed."""
         self._closing = True
         async with self._request_lock:
-            tasks = list(self._request_tasks)
+            tasks = list(self._request_tasks) + list(self._background_tasks)
         for task in tasks:
             task.cancel()
         if tasks:
@@ -357,6 +365,15 @@ class Runner:
         if topic in EXECUTION_TOPICS:
             await self._accept_execution(msg, ws, operation)
             return
+        if topic in BACKGROUND_TOPICS:
+            # A judge may take minutes to answer. Meanwhile the connection keeps serving its other messages.
+            task = asyncio.create_task(self._operate(operation, msg, ws))
+            self._background_tasks.add(task)
+            task.add_done_callback(self._background_tasks.discard)
+            return
+        await self._operate(operation, msg, ws)
+
+    async def _operate(self, operation, msg, ws):
         try:
             await operation(msg, ws)
         except Exception as error:

@@ -1,14 +1,16 @@
 import io
 import hashlib
 import json
+import socket
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from ragang.calibration import LoopbackJudge, calibrate, main
 from ragang.evaluator import evaluator_provenance
+from ragang.judge_availability import JudgeUnavailable
 from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
 from tests.fakes import SequenceLLMAdapter
 
@@ -107,6 +109,51 @@ class JudgeCalibrationTests(unittest.TestCase):
             self.assertEqual(report["outcomes"]["sufficient_context_rejected"]["event_rate"], 0)
             for value in ("private-id", "private-group", "환불"):
                 self.assertNotIn(value, output.getvalue())
+
+    def test_an_unusable_judge_stops_the_calibration_instead_of_reporting_nothing(self):
+        rows = [self.row(str(i), str(i), answer="7일", abstained=False, answer_correct=False) for i in range(5)]
+        server_error = {"error": "HTTPStatusError", "status_code": 500}
+        cases = [([{"error": "ConnectionError"}], "judge_unreachable", 1),
+                 ([{"error": "HTTPStatusError", "status_code": 404}], "judge_address_not_found", 1),
+                 ([server_error] * 3, "judge_server_error", 3)]
+        for responses, kind, calls in cases:
+            with self.subTest(kind=kind):
+                adapter = SequenceLLMAdapter(responses + [{"text": '{"sufficient": true}'}] * 20)
+                with self.assertRaises(JudgeUnavailable) as caught:
+                    calibrate(rows, adapter)
+                used = len(responses) + 20 - len(list(adapter.responses))
+                self.assertEqual((caught.exception.kind, used), (kind, calls))
+
+    def test_a_single_server_error_is_reported_as_unmeasured(self):
+        rows = [self.row(str(i), str(i)) for i in range(3)]
+        adapter = SequenceLLMAdapter([{"error": "HTTPStatusError", "status_code": 500},
+                                      {"text": '{"sufficient": true}'}, {"text": '{"sufficient": true}'}])
+        report = calibrate(rows, adapter)
+        self.assertEqual(report["unmeasured_judgments"], {"ContextSufficiencyMetric": {"judge_server_error": 1}})
+        self.assertEqual(report["outcomes"]["sufficient_context_rejected"]["measured"], 2)
+
+    def test_cli_exits_with_an_error_when_the_judge_cannot_be_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.jsonl"
+            path.write_text(json.dumps(self.row("a", "a")), encoding="utf-8")
+            output = Path(tmp) / "report.json"
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            with self.assertRaises(SystemExit) as caught:
+                main([str(path), "--model", "m", "--endpoint", f"http://127.0.0.1:{port}/v1", "--output", str(output)])
+            self.assertIn("could not be reached", str(caught.exception.code))
+            self.assertFalse(output.exists())
+            with self.assertRaises(SystemExit) as caught:
+                main([str(path), "--model", " "])
+            self.assertIn("model name", str(caught.exception.code))
+            stderr = io.StringIO()
+            with patch.object(LoopbackJudge, "request", return_value={"text": "invalid"}), redirect_stdout(io.StringIO()), \
+                    redirect_stderr(stderr), self.assertRaises(SystemExit) as caught:
+                main([str(path), "--model", "fixture", "--output", str(output)])
+            self.assertIn("No judgment was measured", str(caught.exception.code))
+            self.assertIn("1 judgment(s) were unmeasured (invalid_judge_output)", stderr.getvalue())
+            self.assertTrue(output.exists())
 
     def test_opt_in_case_ids_locate_judge_errors_without_copying_request_text(self):
         rows = [self.row("bad-outcome", "shared", answer="7일", abstained=False, answer_correct=False),

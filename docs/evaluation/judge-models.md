@@ -66,11 +66,11 @@ Ragas와 RAGChecker 지표, 세부 항목 지표는 정해진 구조의 JSON 응
 | `judge_rate_limited` | 사용량 제한 | 기다리거나 한도를 확인 |
 | `judge_timeout` | 응답 시간 초과 | 서버 부하를 확인하거나 작은 모델을 사용 |
 | `judge_format_unsupported` | 구조화된 JSON 응답을 지원하지 않음 | 서버를 업데이트하거나 교체 |
+| `judge_server_error` | 서버가 처리 중 실패함(HTTP 500 등) | 서버 로그를 확인. 메모리가 부족하면 모든 요청이 실패할 수 있음 |
 | `judge_context_exceeded` | 요청이 모델의 문맥 길이보다 김 | 서버의 문맥 길이를 늘림 |
 | `judge_request_rejected` | 그 밖의 이유로 요청을 거절함 | 표시된 서버 응답을 확인 |
-| `judge_server_error` | 서버가 처리 중 실패함 | 서버 로그를 확인 |
 | `judge_output_truncated` | 답이 길이 제한에서 잘림 | 문맥 길이를 늘리거나 긴 추론이 없는 모델을 사용 |
 | `judge_refused` | 모델이 답변을 거부함 | 요청 내용을 확인 |
 | `invalid_judge_output` | 답했지만 형식이 틀림 | 더 큰 모델을 사용 |
 
-`judge_format_unsupported`까지 위의 아홉 가지는 답변과 무관한 문제이므로 [요청을 저장하지 않고 건너뜁니다](external-requests.md#판정-모델을-쓸-수-없을-때). 나머지는 이유와 함께 **측정 실패**로 남습니다.
+`judge_server_error`까지 위의 열 가지는 답변과 무관한 문제이므로 [요청을 저장하지 않고 건너뜁니다](external-requests.md#판정-모델을-쓸-수-없을-때). 나머지는 이유와 함께 **측정 실패**로 남습니다.

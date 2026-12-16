@@ -17,22 +17,24 @@ def run(args: Namespace):
         Answers keyed by flow and query ID.
 
     Raises:
-        NotAllowedQueryFileException: If the file is outside ``datas/queries`` or has the wrong type.
-        SystemExit: If at least one query failed.
+        SystemExit: If the query file is outside ``datas/queries``, has the wrong type or does not exist,
+            or if at least one query failed.
     """
     flow_id = args.flow_id
     user_root = Path(os.getcwd())
     query_path = user_root / "datas/queries/" / args.query_path
     query_base = (user_root / 'datas/queries').resolve()
-    if not query_path.resolve().is_relative_to(query_base):
-        raise NotAllowedQueryFileException(args.query_path)
+    q_source = args.query_path.split('/')[0]
+    # The file is checked before the flows are built, which may load models.
+    if (not query_path.resolve().is_relative_to(query_base)
+            or (q_source, query_path.suffix) not in {('custom', '.txt'), ('generated', '.json')}):
+        raise SystemExit(str(NotAllowedQueryFileException(args.query_path)))
+    if not query_path.is_file():
+        raise SystemExit(f"Query file not found: datas/queries/{args.query_path}")
 
     print(ANSIStyler.style('Running queries...', fore_color='light-cyan', font_style='bold'))
 
     engine = create_engine(user_root, flow_id)
-    q_source = args.query_path.split('/')[0]
-    if (q_source, query_path.suffix) not in {('custom', '.txt'), ('generated', '.json')}:
-        raise NotAllowedQueryFileException(args.query_path)
     queries = read_queries(query_path, generated=q_source == 'generated')
 
     print(ANSIStyler.style(f"Running {len(queries)} queries", fore_color='cyan'))

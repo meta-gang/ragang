@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import json
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -10,7 +11,10 @@ from urllib.parse import urlsplit
 import httpx
 
 from ragang.conversation import CONVERSATION_VERSION, validate_conversation
-from ragang.judge_availability import FORMAT_UNSUPPORTED, REQUEST_REJECTED, JudgeRequestError, chat_answer
+from ragang.judge_availability import (
+    FORMAT_UNSUPPORTED, MAX_CONSECUTIVE_OUTAGES, REQUEST_REJECTED, TRANSIENT, JudgeRequestError, JudgeUnavailable,
+    chat_answer, watch_judge,
+)
 from ragang.metrics.builtin._validation import parse_judge_json
 from ragang.metrics.builtin.e2e.llm_based import AnswerAbstentionMetric
 from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
@@ -91,12 +95,32 @@ def _validate(rows):
         raise ValueError("No labeled requests supplied")
 
 
+class _Failures(defaultdict):
+    """Unmeasured judgments by metric and failure type, and the outages in a row."""
+    streak = 0
+
+
 def _vote(failures, metric, *inputs):
-    result = metric.evaluate(*inputs)
+    """Ask one judge and return its score, or ``None`` when it gave no usable answer.
+
+    Raises:
+        JudgeUnavailable: If the judge cannot be used, so that the report would measure the outage instead
+            of the judge. A timeout or a server error may concern one request only and stops the calibration
+            when it repeats ``MAX_CONSECUTIVE_OUTAGES`` times in a row.
+    """
+    with watch_judge() as outages:
+        result = metric.evaluate(*inputs)
     if not result.did_eval or result.failure or result.score is None:
         failure_type = (result.failure or {}).get("type", "not_evaluated")
         failures[type(metric).__name__][failure_type] += 1
+        if outages:
+            failures.streak += 1
+            if outages[0].kind not in TRANSIENT or failures.streak >= MAX_CONSECUTIVE_OUTAGES:
+                raise JudgeUnavailable(outages[0])
+        else:
+            failures.streak = 0
         return None
+    failures.streak = 0
     if result.scope.get("documents_truncated") or result.scope.get("answer_truncated"):
         failures[type(metric).__name__]["truncated_scope"] += 1
         return None
@@ -122,6 +146,7 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
 
     Raises:
         ValueError: If the rows are missing, malformed or inconsistent.
+        JudgeUnavailable: If the judge cannot be used. No report is made.
     """
     rows = list(rows)
     _validate(rows)
@@ -138,7 +163,7 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
                 for policy in ("all_claims_grounded", "all_claims_grounded_and_context_sufficient")}
     contexts = {}
     refusal_scores = {}
-    failures = defaultdict(Counter)
+    failures = _Failures(Counter)
     review = []
 
     def record_judgment(name, group, mismatch, request_id=None):
@@ -289,9 +314,11 @@ class LoopbackJudge:
                 self._mode = _KNOWN_MODES[self.url, self.model] = mode
                 return answer
             ignored = True
-            if self._mode or mode != "json_object_schema":
+            if self._mode:
                 break
-            # Some servers accept json_object but ignore the schema next to it.
+            # Some servers accept a form but ignore its schema: older OpenAI-compatible servers drop
+            # json_schema, and some accept json_object but ignore the schema next to it. The next form
+            # may still work, since json_object_prompt carries the schema in the prompt.
         if ignored:
             return {"error": "invalid_structured_output"}
         raise rejection
@@ -340,15 +367,21 @@ def run(args):
     """Run ``ragang calibrate`` and write the report.
 
     Raises:
-        SystemExit: If the output would overwrite the input.
+        SystemExit: If the output would overwrite the input, the model name is empty or the judge cannot be
+            used. A report whose judgments were all unmeasured is written, and the exit status is 1.
     """
     if args.output is not None and args.output.exists() and args.input.samefile(args.output):
         raise SystemExit("Input and output paths must differ")
+    if not args.model.strip():
+        raise SystemExit("Enter the judge model name with --model.")
     with LoopbackJudge(args.endpoint, args.model) as judge:
         with args.input.open(encoding="utf-8") as stream:
             rows = [json.loads(line) for line in stream if line.strip()]
-        report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
-                           group_intervals=getattr(args, "group_intervals", False))
+        try:
+            report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
+                               group_intervals=getattr(args, "group_intervals", False))
+        except JudgeUnavailable as exc:
+            raise SystemExit(f"Calibration stopped, and no report was written. {exc}") from None
     report["model"] = args.model
     report["decoding"] = {"temperature": 0, "seed": 0, "max_tokens": 384}
     encoded = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
@@ -356,6 +389,14 @@ def run(args):
         print(encoded, end="")
     else:
         args.output.write_text(encoded, encoding="utf-8")
+    unmeasured = sum(sum(counts.values()) for counts in report["unmeasured_judgments"].values())
+    if unmeasured:
+        causes = ", ".join(sorted({kind for counts in report["unmeasured_judgments"].values() for kind in counts}))
+        print(f"{unmeasured} judgment(s) were unmeasured ({causes}). See unmeasured_judgments in the report.",
+              file=sys.stderr)
+    # The observed_* outcomes count the input labels, not judgments.
+    if not any(outcome["measured"] for name, outcome in report["outcomes"].items() if not name.startswith("observed_")):
+        raise SystemExit("No judgment was measured, so the report says nothing about the judge.")
 
 
 def main(argv=None):
