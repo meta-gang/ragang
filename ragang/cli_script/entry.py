@@ -20,6 +20,31 @@ from ragang.exceptions.user.cli import (InvalidFlowIdException, NoConfigFileExce
 _USAGE_ERRORS = (ValueError, OSError, InvalidFlowIdException, NoConfigFileException, NoEntryPointException,
                  NotAllowedQueryFileException, RagangInitError)
 
+# Top-level modules of the optional extras in pyproject.toml, mapped to the extra that installs them.
+_OPTIONAL_MODULES = {"kiwipiepy": "ko", "sudachipy": "multilingual", "sudachidict_core": "multilingual",
+                     "icu4py": "multilingual", "pint": "units", "ir_measures": "ir", "ragas": "ragas",
+                     "ragchecker": "ragchecker", "refchecker": "ragchecker", "anthropic": "api"}
+
+
+def missing_extra(exc: ImportError):
+    """Return the optional extra that provides the module an import failed on, or ``None``.
+
+    The error itself or the import error it was raised from names the missing module.
+
+    Args:
+        exc: The import error raised while running a command.
+
+    Returns:
+        The extra name such as ``"ir"``, or ``None`` for a module RAGANG does not offer as an extra.
+    """
+    while exc is not None:
+        if isinstance(exc, ImportError) and exc.name:
+            extra = _OPTIONAL_MODULES.get(exc.name.split(".")[0])
+            if extra:
+                return extra
+        exc = exc.__cause__ or exc.__context__
+    return None
+
 
 def main():
     """Parse the command line and run the chosen command."""
@@ -100,5 +125,14 @@ def run_command(args: Namespace):
     except _USAGE_ERRORS as exc:
         message = str(exc).strip() or type(exc).__name__
         print(f"Error: {message}", file=sys.stderr)
+        print("Set RAGANG_DEBUG=1 to see the full traceback.", file=sys.stderr)
+        raise SystemExit(1) from None
+    except ImportError as exc:
+        # Usually a metric in manager.py or a --metrics file that needs an optional extra.
+        message = str(exc).strip() or type(exc).__name__
+        print(f"Error: {message}", file=sys.stderr)
+        extra = missing_extra(exc)
+        if extra and f"ragang[{extra}]" not in message:
+            print(f'Install it with: pip install "ragang[{extra}]"', file=sys.stderr)
         print("Set RAGANG_DEBUG=1 to see the full traceback.", file=sys.stderr)
         raise SystemExit(1) from None

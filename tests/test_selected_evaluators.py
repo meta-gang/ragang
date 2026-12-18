@@ -109,6 +109,23 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(derived["sample_id"], "s1")
         self.assertEqual(derived["snapshots"]["observed"][0]["data"]["reference_ids"], ["travel"])
 
+    def test_replay_without_the_selected_library_creates_no_run(self):
+        worker = ObservationEvaluator("demo", [JaccardSimilarityMetric(["observed.query", "observed.ret_docs"])],
+                                      project_root=self.root)
+        worker.record(dict(self.event, reference="five"))
+        key = next(iter(self.states()))
+        installed = {"ragas": "0.4.4"}
+        with patch("ragang.toolkits.catalog.package_version", side_effect=installed.get):
+            with self.assertRaisesRegex(ValueError, r'Install ragchecker .*pip install "ragang\[ragchecker\]".*No run was created'):
+                evaluate_run(self.root, "demo", key, select("ragas.exact_match", "ragchecker.faithfulness", model="m"))
+            self.assertEqual(len(self.states()), 1)
+            from ragang.toolkits.catalog import catalog
+            self.assertEqual({m["library"]: m["installed"] for m in catalog()}, {"ragas": True, "ragchecker": False})
+            # RAGChecker also needs RefChecker.
+            installed["ragchecker"] = "0.1.9"
+            self.assertFalse(next(m for m in catalog() if m["library"] == "ragchecker")["installed"])
+            self.assertEqual(evaluate_run(self.root, "demo", key, select("ragas.exact_match"))["saved"], 1)
+
     def test_retry_after_failed_measurement_preserves_previous_attempt(self):
         worker = ObservationEvaluator("demo", [JaccardSimilarityMetric(["observed.query","observed.ret_docs"])],
                                       project_root=self.root)

@@ -258,6 +258,58 @@ class EntryTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             run_command(fail(TypeError("bug")))
 
+    def test_a_metric_needing_an_uninstalled_extra_names_the_extra(self):
+        def fail(error):
+            def command(args):
+                raise error
+            return Namespace(func=command)
+
+        def raised_from(message, module):
+            try:
+                try:
+                    raise ModuleNotFoundError(f"No module named '{module}'", name=module)
+                except ImportError as cause:
+                    raise ImportError(message) from cause
+            except ImportError as error:
+                return error
+
+        cases = [
+            (raised_from("Install ragang[ir] to use RankedRetrievalMetric", "ir_measures"), "ragang[ir]", None),
+            (ModuleNotFoundError("No module named 'ragas'", name="ragas"), "No module named 'ragas'",
+             'pip install "ragang[ragas]"'),
+            (ModuleNotFoundError("No module named 'refchecker.base'", name="refchecker.base"), "refchecker",
+             'pip install "ragang[ragchecker]"'),
+            (ModuleNotFoundError("No module named 'my_metrics'", name="my_metrics"), "my_metrics", None),
+        ]
+        for error, shown, hint in cases:
+            stderr = io.StringIO()
+            with self.subTest(error=str(error)), contextlib.redirect_stderr(stderr), \
+                    self.assertRaises(SystemExit) as stopped:
+                run_command(fail(error))
+            self.assertEqual(stopped.exception.code, 1)
+            self.assertIn(shown, stderr.getvalue())
+            self.assertNotIn("Traceback", stderr.getvalue())
+            self.assertEqual(stderr.getvalue().count("pip install"), int(hint is not None))
+            if hint:
+                self.assertIn(hint, stderr.getvalue())
+
+    def test_observe_with_a_metrics_file_needing_a_missing_extra_has_no_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "in.jsonl").write_text('{"request_id": "r1", "query": "q", "answer": "a"}\n', encoding="utf-8")
+            Path(tmp, "metrics.py").write_text(
+                "from ragang.metrics.builtin.retriever.ranking import RankedRetrievalMetric\n"
+                "def metrics():\n"
+                "    return [RankedRetrievalMetric(['observed.sample_id', 'observed.documents'], qrels={}, measure='Recall', k=3)]\n",
+                encoding="utf-8")
+            # Hide ir_measures as if ragang[ir] were not installed.
+            code = ("import sys; sys.modules['ir_measures'] = None; "
+                    "sys.argv = ['ragang', 'observe', '-F', 'f', '--input', 'in.jsonl', '--metrics', 'metrics.py']; "
+                    "from ragang.cli_script.entry import main; main()")
+            result = subprocess.run([sys.executable, "-c", code], cwd=tmp, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Install ragang[ir] to use RankedRetrievalMetric", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_cli_has_no_traceback_for_a_missing_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(CLI[:2] + [CLI[2].replace('main()', 'import sys; sys.argv=["ragang","compare","-F","f","--baseline","x","--candidate","y"]; main()')],
@@ -328,6 +380,19 @@ class DashboardTests(unittest.TestCase):
 
             asyncio.run(scenario())
             self.assertEqual(replies[-1][1]["code"], "busy")
+
+
+
+class ProfileRootTests(unittest.TestCase):
+    def test_project_root_given_as_a_string_loads_custom_criteria(self):
+        from ragang.metrics.profiles import ProfileCheck
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "evaluation_profiles.json").write_text(json.dumps({"profiles": [{
+                "id": "p", "version": "1", "name": {"en": "P", "ko": "P"},
+                "criteria": [{"id": "c", "stage": "generator", "critical": True, "label": {"en": "C", "ko": "C"}}]}]}),
+                encoding="utf-8")
+            check = ProfileCheck(["observed.gen"], "p", "c", rubric_version="v1", project_root=tmp)
+        self.assertEqual(check.evaluate(True).score, 1)
 
 
 if __name__ == "__main__":
