@@ -38,6 +38,7 @@ Welcome to the comprehensive documentation repository for **RAGANG** (*Ground-Tr
 - [대시보드 디자인·한글·사용 흐름 검증 (2026-11-03)](validation/DASHBOARD_REDESIGN_2026.md) — 새 탐색·한글 글꼴·차트·복합 그래프·키보드 및 반응형 검증.
 - [표시 단순화·복합 그래프·첫 사용 안내 검증 (2026-10-26)](validation/USABILITY_GRAPH_ONBOARDING_2026.md) — 당시 사용자 흐름·그래프 결함 수정·오프라인 검증 범위.
 - [페르소나 기반 신뢰성 개선 (2026-10-25)](validation/PERSONA_HARDENING_2026.md) — 다섯 사용자 시나리오와 재현 문제·해결·한계.
+- [페르소나 edge case 점검과 지표 계산 검증 (2026-12-18)](validation/PERSONA_EDGE_CASES_2026_12_18.md) — 다섯 사용자 시나리오에서 찾은 문제 11개, 모든 내장 지표의 독립 계산 대조.
 
 아래는 각 문서의 작성 시점에 해당하는 과거 기록입니다. 현재 환경의 실제 모델·DB 연동 검증 여부는 최신 보고서를 기준으로 확인하세요.
 
