@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from ragang.calibration import validate_loopback_endpoint
+from ragang.calibration import normalize_endpoint, validate_loopback_endpoint
 from ragang.core.utils.cli import file_lock, history_path
 from ragang.toolkits.catalog import METRICS
 from ragang.toolkits.judges import PROVIDERS
@@ -58,6 +58,7 @@ class Selection:
         endpoint = value.get("endpoint", cls.endpoint)
         if not isinstance(endpoint, str) or len(endpoint) > 512:
             raise ValueError("Invalid judge endpoint")
+        endpoint = normalize_endpoint(endpoint)
         if PROVIDERS[provider].remote:
             # Cloud judges always use the provider's official address.
             endpoint = PROVIDERS[provider].base_url

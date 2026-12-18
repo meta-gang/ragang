@@ -142,6 +142,16 @@ class StructuredOutputTests(ServerCase):
         self.answer = answer
         self.assertEqual(self.judge().request_json("p", "q", SCHEMA), {"text": GOOD})
 
+    def test_a_server_that_ignores_json_schema_gets_the_next_form(self):
+        def answer(body):
+            # Accepts every form but enforces none: only the schema in the prompt reaches the model.
+            return completion(GOOD if form(body) == "json_object_prompt" else "pong")
+        self.answer = answer
+        judge = self.judge()
+        self.assertEqual(judge.request_json("p", "q", SCHEMA), {"text": GOOD})
+        self.assertEqual((self.forms(), judge.structured_output),
+                         (["json_schema", "json_object_schema", "json_object_prompt"], "json_object_prompt"))
+
     def test_every_form_is_checked_against_the_schema(self):
         for text in ('{"ok": "yes"}', '{"ok": true, "extra": 1}', "Sure!", ""):
             with self.subTest(text):
@@ -316,7 +326,11 @@ class CheckTests(ServerCase):
                 replies.append((topic, payload))
 
         def check(selection):
-            asyncio.run(runner.dispatch({"topic": "check-judge", "selection": selection}, object()))
+            async def dispatch():
+                await runner.dispatch({"topic": "check-judge", "selection": selection}, object())
+                await asyncio.gather(*runner._background_tasks)
+
+            asyncio.run(dispatch())
             topic, payload = replies[-1]
             self.assertEqual(topic, "judge-check")
             return payload

@@ -31,3 +31,43 @@ test('a result that was never saved has nothing to delete', () => {
   assert.equal(render([run('1', ['a'], false)]), '');
   assert.doesNotMatch(render([run('1', ['a']), run('2', ['a'], false)]), /실행 2/);
 });
+
+test('a partial history message keeps the saved runs it does not mention', () => {
+  const { mergeHistoryRuns } = loadTS('src/pages/Dashboard/historyMerge.ts');
+  const previous = [run('1', ['a']), run('2', ['a']), run('3', ['a'], false)];
+  const changed = { ...run('2', ['a', 'b']) };
+  const merged = mergeHistoryRuns(previous, [changed, run('4', ['c'])], true, ['key-1']);
+  assert.deepEqual(
+    merged.map((item) => [item.runId, item.modules[0].queries.length]),
+    [['2', 2], ['3', 1], ['4', 1]],
+  );
+  // A full message replaces every saved run, and an unsaved result stays until its saved copy arrives.
+  assert.deepEqual(
+    mergeHistoryRuns(previous, [run('5', ['a'])], false).map((item) => item.runId),
+    ['3', '5'],
+  );
+  assert.deepEqual(
+    mergeHistoryRuns(previous, [run('3', ['a'])], false).map((item) => [item.runId, item.persisted]),
+    [['3', undefined]],
+  );
+});
+
+test('a partial history message merges new requests into a run the page already has', () => {
+  const { applyHistoryMessage } = loadTS('src/pages/Dashboard/historyMerge.ts');
+  const full = applyHistoryMessage({}, { history: { a: { q1: 1 }, b: { q1: 1 } } });
+  assert.deepEqual(full.changed, ['a', 'b']);
+  const patch = applyHistoryMessage(full.saved, {
+    partial: true,
+    patched: ['a'],
+    removed: ['b'],
+    history: { a: { q2: 2 }, c: { q1: 3 } },
+  });
+  assert.deepEqual(patch.saved, { a: { q1: 1, q2: 2 }, c: { q1: 3 } });
+  assert.deepEqual([patch.changed, patch.removed, patch.resync], [['a', 'c'], ['b'], false]);
+  assert.deepEqual(full.saved, { a: { q1: 1 }, b: { q1: 1 } });
+  // A patch for an unknown run asks for the full history instead of showing a partial run.
+  const missing = applyHistoryMessage({}, { partial: true, patched: ['x'], history: { x: { q9: 1 } } });
+  assert.deepEqual([missing.saved, missing.resync], [{}, true]);
+  // A full message forgets runs it does not list.
+  assert.deepEqual(applyHistoryMessage(patch.saved, { history: { d: { q1: 1 } } }).saved, { d: { q1: 1 } });
+});

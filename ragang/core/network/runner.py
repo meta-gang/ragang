@@ -22,6 +22,10 @@ from ragang.core.network.request_context import (
 from ragang.exceptions.user.cli import NotAllowedQueryFileException
 
 
+# Topics that wait for a judge. They run beside the connection's other messages instead of blocking them.
+BACKGROUND_TOPICS = frozenset({"check-judge", "evaluate-saved-run"})
+
+
 def _ts_str() -> str:
     kst = dt.timezone(dt.timedelta(hours=9))
     return dt.datetime.now(tz=kst).strftime("%Y%m%d-%H:%M")
@@ -50,10 +54,14 @@ class Runner:
         self._execution_lock = asyncio.Lock()
         self._request_lock = asyncio.Lock()
         self._judge_check_lock = asyncio.Lock()
+        self._replay_lock = asyncio.Lock()
+        self._background_tasks: set[asyncio.Task] = set()
         self._requests: dict[str, dict] = {}
         self._request_tasks: set[asyncio.Task] = set()
         self.max_request_records = 1024
         self._closing = False
+        # History as last broadcast, so that a live feed sends only what changed.
+        self._broadcast_history = None
 
         self._selection_store = SelectionStore(history_root or Path.cwd(), flow_id)
         evaluator_topics = {
@@ -124,6 +132,11 @@ class Runner:
     async def _save_evaluator_selection(self, msg, ws):
         try:
             selection = Selection.parse(msg.get("selection"))
+        except ValueError as exc:
+            # Fixed validation texts from Selection.parse. Redaction would cut their example address.
+            await self._reply(ws, "evaluator-save", {"ok": False, "error": str(exc)})
+            return
+        try:
             await asyncio.to_thread(self._selection_store.save, selection)
         except (ValueError, OSError) as exc:
             await self._reply(ws, "evaluator-save", {"ok": False, "error": safe_failure(exc)["message"]})
@@ -138,8 +151,10 @@ class Runner:
             selection = await asyncio.to_thread(self._selection_store.read)
             if Selection.parse(msg.get("selection")) != selection:
                 raise ValueError("Settings changed. Reload the selection before evaluating.")
-            result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
-                                             self.flow_id, history_key, selection)
+            # One evaluation at a time, so that two clicks do not write the same run twice.
+            async with self._replay_lock:
+                result = await asyncio.to_thread(evaluate_run, self.history_root or Path.cwd(),
+                                                 self.flow_id, history_key, selection)
         except JudgeUnavailable as exc:
             await self._reply(ws, "evaluator-replay", {"ok": False, "code": exc.kind, "error": exc.problem.message,
                                                         **exc.problem.context()})
@@ -160,6 +175,9 @@ class Runner:
         try:
             if not reply or not key:
                 raise RunNotFound("Choose a saved run.")
+            if self._replay_lock.locked():
+                # This dashboard is re-scoring a run of the flow. Waiting for the file lock would only end in busy.
+                raise HistoryBusy("An evaluation is being saved for this flow.")
             deleted = await asyncio.to_thread(delete_run, self.flow_id, key, project_root=self.history_root,
                                               cascade=msg.get("cascade") is True)
         except RunHasDependents as exc:
@@ -324,7 +342,7 @@ class Runner:
         """Reject new requests, cancel the running ones and report them as failed."""
         self._closing = True
         async with self._request_lock:
-            tasks = list(self._request_tasks)
+            tasks = list(self._request_tasks) + list(self._background_tasks)
         for task in tasks:
             task.cancel()
         if tasks:
@@ -357,6 +375,15 @@ class Runner:
         if topic in EXECUTION_TOPICS:
             await self._accept_execution(msg, ws, operation)
             return
+        if topic in BACKGROUND_TOPICS:
+            # A judge may take minutes to answer. Meanwhile the connection keeps serving its other messages.
+            task = asyncio.create_task(self._operate(operation, msg, ws))
+            self._background_tasks.add(task)
+            task.add_done_callback(self._background_tasks.discard)
+            return
+        await self._operate(operation, msg, ws)
+
+    async def _operate(self, operation, msg, ws):
         try:
             await operation(msg, ws)
         except Exception as error:
@@ -542,26 +569,59 @@ class Runner:
     async def _on_get_module_pairs(self, msg, ws):
         await self._broadcast_container_topology()
 
-    async def _start_react(self, msg: dict, ws):
+    async def _start_react(self, msg: dict, ws, *, changes_only: bool = False):
+        """Broadcast the saved history.
+
+        Args:
+            msg: Request message (unused).
+            ws: Requesting connection (unused, every subscriber receives the history).
+            changes_only: Send only what changed since the last broadcast, with ``partial: true``: new runs in
+                full, the new or changed requests of a grown run (listed in ``patched``), and the keys of removed
+                runs. A live feed adds one request at a time to a history that can be tens of megabytes, which
+                every open tab would otherwise download and parse again.
+        """
         try:
             async with self._history_read_lock:
                 history = await asyncio.to_thread(get_history, self.flow_id, project_root=self.history_root)
+                previous = self._broadcast_history
+                self._broadcast_history = history
+                if changes_only and previous is not None:
+                    changed, patched = {}, []
+                    for key, states in history.items():
+                        before = previous.get(key)
+                        if before == states:
+                            continue
+                        if isinstance(before, dict) and isinstance(states, dict) and before.keys() <= states.keys():
+                            # A live feed adds requests to one run. Send only its new or changed requests.
+                            changed[key] = {qid: state for qid, state in states.items() if before.get(qid) != state}
+                            patched.append(key)
+                        else:
+                            changed[key] = states
+                    removed = sorted(key for key in previous if key not in history)
+                    if not changed and not removed:
+                        return
+                    starts = {key: started for key in changed if (started := run_started_at(history[key]))}
+                    await self.handler.broadcast("history", {"ts": _ts_str(), "history": changed, "run_started_at": starts,
+                                                             "removed": removed, "patched": sorted(patched),
+                                                             "partial": True})
+                    return
                 starts = {key: started for key, states in history.items() if (started := run_started_at(states))}
                 await self.handler.broadcast("history", {"ts": _ts_str(), "history": history, "run_started_at": starts})
         except Exception as e:
+            self._broadcast_history = None
             failure = safe_failure(e)
             print(f"[Backend] Error in _start_react: {failure['type']}: {failure['message']}")
             if self.engine is None:
                 await self.handler.broadcast("error", {"module": "history", "message": "Could not read saved history."})
 
     async def follow_history(self):
-        """Broadcast the saved history whenever its files change."""
+        """Broadcast changes of the saved history whenever its files change."""
         path = history_path(self.flow_id, self.history_root)
         previous = object()
         while True:
             if self.handler.subscribers.get("history"):
                 revision = (history_revision(path), history_revision(path.with_suffix('.sqlite3')))
                 if revision != previous:
-                    await self._start_react({}, None)
+                    await self._start_react({}, None, changes_only=True)
                     previous = revision
             await asyncio.sleep(0.5)

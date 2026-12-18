@@ -1,4 +1,6 @@
 import argparse
+import os
+import sys
 from argparse import Namespace
 
 from .show import run as show_run
@@ -10,6 +12,13 @@ from .observe import run as observe_run
 from .history import configure_parser as configure_history
 from .judge import configure_parser as configure_judge
 from ragang.calibration import configure_parser as configure_calibration
+from ragang.exceptions.frameworks.cli import RagangInitError
+from ragang.exceptions.user.cli import (InvalidFlowIdException, NoConfigFileException, NoEntryPointException,
+                                        NotAllowedQueryFileException)
+
+# Mistakes in arguments, files or settings. They are reported in one line instead of a traceback.
+_USAGE_ERRORS = (ValueError, OSError, InvalidFlowIdException, NoConfigFileException, NoEntryPointException,
+                 NotAllowedQueryFileException, RagangInitError)
 
 
 def main():
@@ -20,6 +29,8 @@ def main():
     # $ ragang init <path>
     parser_init = subparsers.add_parser("init", help="Initialize a new RAGANG project")
     parser_init.add_argument('path', help="Path to the project directory")
+    parser_init.add_argument('--force', action='store_true',
+                             help="Replace existing project files that differ from the template")
     parser_init.set_defaults(func=init_run)
 
     # $ ragang show -Q <query_id>
@@ -68,4 +79,26 @@ def main():
     parser_gen.set_defaults(func=gen_run)
 
     args: Namespace = parser.parse_args()
-    args.func(args)
+    run_command(args)
+
+
+def run_command(args: Namespace):
+    """Run the chosen command and turn usage mistakes and Ctrl+C into short messages.
+
+    Set ``RAGANG_DEBUG=1`` to see the full traceback instead.
+
+    Raises:
+        SystemExit: With status 1 for a usage mistake and 130 for Ctrl+C.
+    """
+    if os.environ.get("RAGANG_DEBUG") == "1":
+        return args.func(args)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print("\nStopped.", file=sys.stderr)
+        raise SystemExit(130) from None
+    except _USAGE_ERRORS as exc:
+        message = str(exc).strip() or type(exc).__name__
+        print(f"Error: {message}", file=sys.stderr)
+        print("Set RAGANG_DEBUG=1 to see the full traceback.", file=sys.stderr)
+        raise SystemExit(1) from None

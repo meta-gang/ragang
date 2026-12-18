@@ -3,8 +3,8 @@
 Every metric and adapter reports its problem here, so that the same cause has the same failure type
 and message everywhere. The kinds form two groups:
 
-* Outages say nothing about the evaluated answer: the server is down, the key is missing, the model name
-  is wrong or the server cannot return JSON at all. Recording such a request would fill the history with
+* Outages say nothing about the evaluated answer: the server is down or fails, the key is missing, the model
+  name is wrong or the server cannot return JSON at all. Recording such a request would fill the history with
   failures and prevent a later evaluation, so ``ragang observe`` and the dashboard leave it out.
 * The other kinds depend on the request, such as an answer that was cut off. They stay in the history
   as ``not evaluated`` with their reason.
@@ -62,8 +62,14 @@ MESSAGES = {
     INVALID_OUTPUT: "The judge answered, but not in the required format. A larger model follows the format more reliably.",
 }
 
+# A server error is counted as an outage: llama.cpp servers answer every request with HTTP 500 when they run out
+# of memory, and a recorded failure would keep the request from being evaluated once the server works again.
 OUTAGES = frozenset({UNREACHABLE, CREDENTIALS, REJECTED_CREDENTIALS, TIMEOUT, RATE_LIMITED, MODEL_NOT_FOUND,
-                     ADDRESS_NOT_FOUND, INCOMPATIBLE, FORMAT_UNSUPPORTED})
+                     ADDRESS_NOT_FOUND, INCOMPATIBLE, FORMAT_UNSUPPORTED, SERVER_ERROR})
+
+# Outages that may concern one request only. A batch keeps asking the judge after them, and a live feed stops
+# waiting for a request after ``MAX_CONSECUTIVE_OUTAGES`` of them in a row.
+TRANSIENT = frozenset({TIMEOUT, SERVER_ERROR})
 
 # Requests in a row that may fail before a batch stops asking the judge.
 MAX_CONSECUTIVE_OUTAGES = 3
