@@ -15,18 +15,16 @@ RAGANG은 **내 RAG가 어떤 문서를 찾았고 그 문서로 어떤 답을 �
 Python 3.13 이상이 필요합니다. 기본 설치에는 내장 지표와 대시보드가 들어 있습니다.
 
 ```bash
-git clone https://github.com/meta-gang/ragang.git
-cd ragang
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e .
+python -m pip install ragang
 ragang init my_project
 cd my_project
 ragang run -F sample_rag -Q custom/queries.txt
 ragang show -F sample_rag
 ```
 
-이미 파일이 있는 폴더에 `ragang init`을 다시 실행하면, 템플릿과 내용이 다른 파일(`manager.py`, `settings.py` 등)이 있을 때 아무것도 복사하지 않고 목록을 보여 줍니다. 템플릿으로 바꾸려면 `--force`를 붙이세요. 예제 프로젝트는 API 키나 외부 모델 없이 로컬에서 실행됩니다. 예제의 답변은 문서에서 발췌한 문장이므로 설치와 화면을 확인하는 용도로 쓰세요. `ragang show`를 실행하면 브라우저에서 `http://127.0.0.1:8080`이 열립니다. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
+이미 파일이 있는 폴더에 `ragang init`을 다시 실행하면, 템플릿과 내용이 다른 파일(`manager.py`, `settings.py` 등)이 있을 때 아무것도 복사하지 않고 목록을 보여 줍니다. 템플릿으로 바꾸려면 `--force`를 붙이세요. 예제 프로젝트는 API 키나 외부 모델 없이 로컬에서 실행됩니다. 예제의 답변은 문서에서 발췌한 문장이므로 설치와 화면을 확인하는 용도로 쓰세요. `ragang show`를 실행하면 브라우저에서 `http://127.0.0.1:8080`이 열립니다. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다. 소스에서 설치하려면 저장소를 내려받은 폴더에서 `python -m pip install -e .`을 실행합니다.
 
 ## 사용할 수 있는 기능
 
@@ -157,11 +155,13 @@ ragang query-gen -D datas/docs -Q generated.json
 
 ### 선택 설치
 
-필요한 기능만 저장소 폴더에서 추가로 설치합니다. 여러 개는 쉼표로 잇습니다.
+필요한 기능만 추가로 설치합니다. 여러 개는 쉼표로 잇고, 소스에서 설치했다면 `-e ".[ragas,ko]"`처럼 씁니다. 설치한 뒤에는 실행 중인 대시보드와 평가기를 다시 시작하세요.
 
 ```bash
-python -m pip install -e ".[ragas,ko]"
+python -m pip install "ragang[ragas,ko]"
 ```
+
+설치하지 않은 기능의 지표를 `manager.py`나 `--metrics` 파일에서 쓰면 명령이 오류 한 줄과 설치할 이름을 보여 주고 종료 코드 1로 끝납니다. 대시보드에서 설치하지 않은 Ragas·RAGChecker 지표를 골라 **선택한 실행 평가**를 누르면 설치 명령을 보여 주고 실행을 만들지 않습니다.
 
 | 이름 | 추가되는 기능 | 추가 다운로드 |
 | --- | --- | --- |

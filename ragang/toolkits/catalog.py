@@ -71,10 +71,24 @@ def package_version(name):
         return None
 
 
+def dependencies_installed(extra):
+    """Return whether every package of an optional extra is installed.
+
+    Args:
+        extra: Name of the extra, such as ``"ragchecker"``.
+
+    Returns:
+        ``True`` when all of its libraries can be imported by version lookup.
+    """
+    option = next((o for o in INSTALL_OPTIONS if o["extra"] == extra), None)
+    names = option["libraries"] if option else (extra,)
+    return all(package_version(name) is not None for name in names)
+
+
 def catalog():
     """Return the JSON-ready catalog with the installation status of each metric."""
     return [dict(key=m.key, name=m.name, inputs=m.inputs, judge=m.judge,
-                 library=m.library, installed=package_version(m.library) is not None, extra=m.library) for m in METRICS.values()]
+                 library=m.library, installed=dependencies_installed(m.library), extra=m.library) for m in METRICS.values()]
 
 
 # Download sizes measured with `pip download` on Linux x86_64, Python 3.13 (2026-12-13), beyond the

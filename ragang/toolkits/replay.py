@@ -7,7 +7,7 @@ from ragang.core.utils.cli import file_lock, get_history, history_path
 from ragang.core.bases.datas.performance import Performance
 from ragang.judge_availability import MAX_CONSECUTIVE_OUTAGES, JudgeUnavailable
 from ragang.observations import ObservationEvaluator
-from ragang.toolkits.catalog import METRICS
+from ragang.toolkits.catalog import METRICS, dependencies_installed
 from ragang.toolkits.judges import check_judge
 from ragang.toolkits.sample import saved_inputs
 
@@ -29,11 +29,18 @@ def evaluate_run(root, flow_id, history_key, selection):
         same selection continues with those.
 
     Raises:
-        ValueError: If no metric is selected or the run is not in the history.
+        ValueError: If no metric is selected, a selected metric's library is not installed, or the run is
+            not in the history.
         JudgeUnavailable: If the judge cannot be used. No run is created.
     """
     if not selection.metrics:
         raise ValueError("Select at least one metric first.")
+    missing = sorted({METRICS[key].library for key in selection.metrics if not dependencies_installed(METRICS[key].library)})
+    if missing:
+        # Every request would only record the missing package, so no run is created.
+        commands = ", ".join(f'pip install "ragang[{extra}]"' for extra in missing)
+        raise ValueError(f"Install {' and '.join(missing)} for the selected metrics ({commands}), "
+                         "then restart the dashboard. No run was created.")
     if any(METRICS[key].judge for key in selection.metrics):
         check_judge(selection)
     path = history_path(flow_id, root)

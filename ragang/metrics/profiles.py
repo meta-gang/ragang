@@ -76,11 +76,12 @@ def _custom_profiles(path: Path, existing_ids: set[str]) -> list[dict]:
     return result
 
 
-def profile_catalog(project_root: Path | None = None) -> dict:
+def profile_catalog(project_root: Path | str | None = None) -> dict:
     """Load the built-in catalog and optional project-specific definitions."""
     catalog = deepcopy(_CATALOG)
     if project_root is not None:
-        path = project_root / _DEFAULT_CUSTOM_CATALOG
+        # A plain string path from a metrics file works as well.
+        path = Path(project_root) / _DEFAULT_CUSTOM_CATALOG
         if path.is_file():
             catalog["profiles"].extend(
                 _custom_profiles(path, {profile["id"] for profile in catalog["profiles"]})
@@ -103,7 +104,7 @@ class ProfileCheck(BaseMetric):
     metric_version = "1"
 
     def __init__(self, param_src: list[str], profile_id: str, criterion_id: str,
-                 *, rubric_version: str, project_root: Path | None = None):
+                 *, rubric_version: str, project_root: Path | str | None = None):
         super().__init__(param_src)
         if len(self.param_refs) != 1:
             raise ValueError("ProfileCheck takes exactly one module output reference.")
