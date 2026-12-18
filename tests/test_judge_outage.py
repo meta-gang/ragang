@@ -223,6 +223,10 @@ class ObserveCommandTests(ProjectCase):
 class RescoreTests(ProjectCase):
     def setUp(self):
         super().setUp()
+        # These tests cover replay bookkeeping, which must not depend on the optional Ragas package.
+        installed = patch("ragang.toolkits.replay.dependencies_installed", return_value=True)
+        installed.start()
+        self.addCleanup(installed.stop)
         worker = ObservationEvaluator("support", [JaccardSimilarityMetric(["observed.query", "observed.ret_docs"])],
                                       project_root=self.root)
         for number in range(3):

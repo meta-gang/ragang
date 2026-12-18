@@ -195,6 +195,12 @@ class RagasTelemetryTests(unittest.TestCase):
 
 
 class ReplayCarryOverTests(unittest.TestCase):
+    def setUp(self):
+        # These tests cover replay bookkeeping, which must not depend on the optional Ragas package.
+        installed = patch("ragang.toolkits.replay.dependencies_installed", return_value=True)
+        installed.start()
+        self.addCleanup(installed.stop)
+
     def test_rescored_run_shows_earlier_results_too(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

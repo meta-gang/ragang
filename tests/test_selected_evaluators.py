@@ -40,6 +40,10 @@ class Answer(CustomModule):
 
 class SelectionTests(unittest.TestCase):
     def setUp(self):
+        # These tests cover replay bookkeeping, which must not depend on the optional Ragas package.
+        installed = patch("ragang.toolkits.replay.dependencies_installed", return_value=True)
+        installed.start()
+        self.addCleanup(installed.stop)
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -115,7 +119,9 @@ class SelectionTests(unittest.TestCase):
         worker.record(dict(self.event, reference="five"))
         key = next(iter(self.states()))
         installed = {"ragas": "0.4.4"}
-        with patch("ragang.toolkits.catalog.package_version", side_effect=installed.get):
+        from ragang.toolkits.catalog import dependencies_installed
+        with patch("ragang.toolkits.catalog.package_version", side_effect=installed.get), \
+                patch("ragang.toolkits.replay.dependencies_installed", dependencies_installed):
             with self.assertRaisesRegex(ValueError, r'Install ragchecker .*pip install "ragang\[ragchecker\]".*No run was created'):
                 evaluate_run(self.root, "demo", key, select("ragas.exact_match", "ragchecker.faithfulness", model="m"))
             self.assertEqual(len(self.states()), 1)
