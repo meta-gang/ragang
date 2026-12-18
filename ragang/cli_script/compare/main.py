@@ -32,7 +32,22 @@ def _select_runs(history: dict, baseline: str | None, candidate: str | None) -> 
     timestamps = sorted(history, key=chronology)
     if len(timestamps) < 2:
         raise ValueError("At least two history runs are required for comparison.")
-    return timestamps[-2], timestamps[-1]
+    candidate = timestamps[-1]
+    # A dashboard re-score copies the answers of its source run. Comparing the two would only compare
+    # evaluators on identical answers, so the latest run with other answers is the default baseline.
+    for earlier in reversed(timestamps[:-1]):
+        if _answer_source(history, earlier) != _answer_source(history, candidate):
+            return earlier, candidate
+    return timestamps[-2], candidate
+
+
+def _answer_source(history: dict, key: str) -> str:
+    """Return the run whose answers a run holds: its re-score source, or the run itself."""
+    for state in (history.get(key) or {}).values():
+        source = (state.get('run_metadata') or {}).get('evaluation_source') if isinstance(state, dict) else None
+        if isinstance(source, str) and source:
+            return source
+    return key
 
 
 def _run_time_label(run_key: str, states: dict) -> str:
@@ -57,8 +72,13 @@ def _run_time_label(run_key: str, states: dict) -> str:
 def _print_excluded(paired: dict) -> None:
     if paired["excluded"]:
         missing = paired["not_evaluated"]
-        print(f"    제외한 질문 {paired['excluded']}개"
-              f" (미평가: 기준 실행 {missing['baseline']}개, 비교 실행 {missing['candidate']}개)")
+        absent = paired.get("not_recorded") or {"baseline": 0, "candidate": 0}
+        parts = []
+        if missing["baseline"] or missing["candidate"]:
+            parts.append(f"미평가: 기준 실행 {missing['baseline']}개, 비교 실행 {missing['candidate']}개")
+        if absent["baseline"] or absent["candidate"]:
+            parts.append(f"이 지표 기록 없음: 기준 실행 {absent['baseline']}개, 비교 실행 {absent['candidate']}개")
+        print(f"    제외한 질문 {paired['excluded']}개" + (f" ({'; '.join(parts)})" if parts else ""))
 
 
 def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
@@ -98,7 +118,10 @@ def _print_report(report: dict, *, baseline_label: str, candidate_label: str):
         bootstrap = paired.get('bootstrap') or {}
         interval = bootstrap.get('interval')
         if interval:
-            verdict = "0을 포함하지 않음" if bootstrap.get('excludes_zero') else "0을 포함함(차이 불확실)"
+            if interval[0] == interval[1] == 0:
+                verdict = "모든 질문에서 차이 없음"
+            else:
+                verdict = "0을 포함하지 않음" if bootstrap.get('excludes_zero') else "0을 포함함(차이 불확실)"
             print(f"    차이의 95% paired bootstrap 구간: [{interval[0]:+g}, {interval[1]:+g}] {verdict}")
         elif bootstrap.get('note') == 'numeric_range_exceeded':
             print("    질문별 점수 차이가 수치 표현 범위를 넘어 bootstrap 구간을 계산할 수 없습니다.")
@@ -126,6 +149,12 @@ def run(args: Namespace):
     if args.json_output:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
+        same_answers = _answer_source(history, baseline_run) == _answer_source(history, candidate_run)
+        if same_answers and baseline_run != candidate_run:
+            print("참고: 두 실행은 같은 답변을 평가한 것입니다(대시보드 재평가). 차이는 평가 설정에서만 생깁니다.")
+        elif args.baseline is None and _answer_source(history, candidate_run) != candidate_run:
+            print("참고: 최근 실행은 다른 실행의 답변을 다시 평가한 것이라, 답변이 다른 그 이전 실행을 기준으로 골랐습니다. "
+                  "--baseline과 --candidate로 직접 고를 수 있습니다.")
         _print_report(report, baseline_label=_run_time_label(baseline_run, history[baseline_run]),
                       candidate_label=_run_time_label(candidate_run, history[candidate_run]))
     return report

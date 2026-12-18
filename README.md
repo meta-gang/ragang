@@ -26,7 +26,7 @@ ragang run -F sample_rag -Q custom/queries.txt
 ragang show -F sample_rag
 ```
 
-예제 프로젝트는 API 키나 외부 모델 없이 로컬에서 실행됩니다. 예제의 답변은 문서에서 발췌한 문장이므로 설치와 화면을 확인하는 용도로 쓰세요. `ragang show`를 실행하면 브라우저에서 `http://127.0.0.1:8080`이 열립니다. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
+이미 파일이 있는 폴더에 `ragang init`을 다시 실행하면, 템플릿과 내용이 다른 파일(`manager.py`, `settings.py` 등)이 있을 때 아무것도 복사하지 않고 목록을 보여 줍니다. 템플릿으로 바꾸려면 `--force`를 붙이세요. 예제 프로젝트는 API 키나 외부 모델 없이 로컬에서 실행됩니다. 예제의 답변은 문서에서 발췌한 문장이므로 설치와 화면을 확인하는 용도로 쓰세요. `ragang show`를 실행하면 브라우저에서 `http://127.0.0.1:8080`이 열립니다. Windows의 가상환경 활성화 명령은 `.venv\Scripts\activate`입니다.
 
 ## 사용할 수 있는 기능
 
@@ -125,7 +125,7 @@ ragang history delete -F sample_rag <목록에 나온 이름>
 ragang compare -F sample_rag
 ```
 
-이 명령은 가장 최근 실행 두 개를 비교하므로 저장된 실행이 두 개 이상 있어야 합니다. 검색 문서를 빼거나 섞거나 다른 문서를 넣어 결과가 얼마나 달라지는지도 시험할 수 있습니다. [검색 변형 실험](docs/evaluation/counterfactual.md)
+이 명령은 가장 최근 실행과 그 직전 실행을 비교하므로 저장된 실행이 두 개 이상 있어야 합니다. 가장 최근 실행이 대시보드에서 다른 실행의 답변을 다시 평가한 것이면, 같은 답변을 가진 원본 대신 답변이 다른 그 이전 실행과 비교합니다. `--baseline`과 `--candidate`로 직접 고를 수도 있습니다. 검색 문서를 빼거나 섞거나 다른 문서를 넣어 결과가 얼마나 달라지는지도 시험할 수 있습니다. [검색 변형 실험](docs/evaluation/counterfactual.md)
 
 ### 원인 진단
 

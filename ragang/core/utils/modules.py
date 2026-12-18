@@ -66,7 +66,8 @@ def create_engine(root_path: str, flow_id: str) -> FlowEngine:
             target_containers.append(container)
 
     if len(target_containers) == 0:
-        raise InvalidFlowIdException(f"Flow id '{flow_id}' is invalid.\n Please choose from flow ids defined in the entrypoint 'manager.py'")
+        available = ", ".join(sorted(str(container.flow_id) for container in containers)) or "none"
+        raise InvalidFlowIdException(f"Flow id '{flow_id}' is not defined in manager.py. Available flow ids: {available}")
 
 
     return FlowEngine(target_containers, project_root=root_path)

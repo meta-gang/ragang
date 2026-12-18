@@ -140,6 +140,7 @@ function pageHarness(page = 'TestQuery', link = transport(), recoilInitial, loca
     './liveData': loadTS('src/pages/TestQuery/liveData.ts'),
     '../../utils/display': loadTS('src/utils/display.ts'),
     '../../utils/chartDomain': loadTS('src/utils/chartDomain.ts'),
+    './historyMerge': loadTS('src/pages/Dashboard/historyMerge.ts'),
   };
   const navigate = (route) => navigations.push(route);
   function compile(file, extra = {}) {

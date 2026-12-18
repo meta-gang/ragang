@@ -2,6 +2,25 @@
 
 2026-12-13부터 UI 소스는 이 저장소의 `frontend/`에 있다. 그 전 기록의 커밋은 별도 UI 저장소(`RAG-APP-UI`, 이후 `ragang-frontend`)의 것이다.
 
+## 2026-12-18 실시간 기록을 바뀐 부분만 받기
+
+UI 소스는 이 저장소 커밋 `75f494bcd4d69e94a41df37d186d5c3635bb77c5`의 `frontend/`이다. Node 22.23.5와 npm 10.9.9로 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 133개와 타입 검사를 통과했다. `--history-only` 대시보드가 보내는 `partial` 기록 메시지(새 실행, 늘어난 실행의 새 요청, 지운 실행)를 화면의 기록에 합친다. 실제 `ragang show --history-only` 서버와 Chrome에서 실시간 수집 중 화면이 갱신되는지 확인했다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `848.2c3b2b1b965bd56c8ef2.js` | `69e79ad9d3d24089d40bd991d4f5e6987486ba9b8892f59fa0f88880998b2300` |
+| `848.2c3b2b1b965bd56c8ef2.js.LICENSE.txt` | `094c09dd9a1c32399df9c83b9eb719dc338e666f67f79d22b22421ab98722ddc` |
+| `848.2c3b2b1b965bd56c8ef2.js.map` | `98c1a8be2ed34b1623f9bcf062825ce08f3a50ef8d73ce2165bc44585624e495` |
+| `index.html` | `f8431260cdce4fe6679cfb3fccddf9460ac7fce02e8c45be5ef1dc9c547b54f6` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `main.fc25d7ffd9e5065a0542.js` | `4cb4e36e6f111a7d2783d6b5eceed6e04833e41e6e06c0bc198f203d449617d3` |
+| `main.fc25d7ffd9e5065a0542.js.map` | `1d6811d7b33b4b60740e9a82d0737d681fb1457a6262d7ca5ac21cb4f155b690` |
+| `service-worker.js` | `206654a52656d4965830ed01b0cec0a5f6df22cf9fc58a15509aeb99d73373a4` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-14 판정 오류 원인과 연결 확인
 
 UI 소스는 이 저장소 커밋 `93a33e8c16e5e27a7d6afc4a684b5816fb3d298f`의 `frontend/`이다. 새로 복제한 저장소에서 Node 26.10.0으로 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 131개와 타입 검사를 통과했다. 실제 `ragang show` 서버와 Chromium에서 llama-cpp-python 0.3.38 서버의 연결 확인과 평가, 잘못된 주소와 모델, 꺼진 서버, 응답 형식을 지원하지 않는 서버를 확인했다.

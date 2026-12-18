@@ -11,7 +11,7 @@ from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.core.bases.datas.performance import Performance
 from ragang.evaluator import attach_evaluator_context, unscored_metric
 from ragang.judge_availability import (
-    INVALID_OUTPUT, MESSAGES, TIMEOUT, JudgeRequestError, JudgeUnavailable, classify_problem, note_judge_problem,
+    INVALID_OUTPUT, MESSAGES, TRANSIENT, JudgeRequestError, JudgeUnavailable, classify_problem, note_judge_problem,
 )
 from ragang.toolkits.catalog import METRICS, package_version
 from ragang.toolkits.judges import PROVIDERS, JudgeCredentialsMissing, open_judge
@@ -186,8 +186,9 @@ def evaluate_selected(rules, row):
                     if isinstance(exc, JudgeCredentialsMissing):
                         env = " or ".join(PROVIDERS[str(exc)].key_env)
                         message = f"Enter your API key for the judge, or set {env}."
-                    # A timeout may concern this metric only. The other outages stop the rest of the sample.
-                    if problem.outage and kind != TIMEOUT:
+                    # A timeout or a server error may concern this metric only. The other outages stop the rest
+                    # of the sample.
+                    if problem.outage and kind not in TRANSIENT:
                         down = problem
                 else:
                     kind, message = "evaluator_error", f"{spec.name} could not complete the calculation ({type(exc).__name__})."

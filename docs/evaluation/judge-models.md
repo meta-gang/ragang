@@ -19,7 +19,7 @@
 ragang calibrate labels.jsonl --model my-local-model --endpoint http://127.0.0.1:8080/v1 --case-ids --output report.json
 ```
 
-보고서에서 정답을 잘못 막은 비율과 오답을 통과시킨 비율을 함께 봅니다. `--case-ids`를 붙이면 사람과 다르게 판정한 요청을 찾아볼 수 있습니다. 모델이나 양자화 방식, 업무 주제가 바뀌면 다시 검증하세요. [입력 형식과 보고서 읽는 법](../validation/KOREAN_JUDGE_CALIBRATION.md)
+판정을 시작하기 전에 입력 파일과 `--output` 위치를 확인하므로, 폴더가 없으면 판정 없이 바로 끝납니다. 라벨 파일의 UTF-8 BOM은 무시하고, 모르는 필드(예: `answer_corect` 같은 오타)는 이름을 알려 줍니다. 보고서에서 정답을 잘못 막은 비율과 오답을 통과시킨 비율을 함께 봅니다. `--case-ids`를 붙이면 사람과 다르게 판정한 요청을 찾아볼 수 있습니다. 모델이나 양자화 방식, 업무 주제가 바뀌면 다시 검증하세요. [입력 형식과 보고서 읽는 법](../validation/KOREAN_JUDGE_CALIBRATION.md)
 
 ## 연결 확인
 
@@ -27,7 +27,7 @@ ragang calibrate labels.jsonl --model my-local-model --endpoint http://127.0.0.1
 ragang judge check --model my-local-model --endpoint http://127.0.0.1:11434/v1
 ```
 
-짧은 요청 한 번을 보내 응답 시간과 응답 형식을 출력합니다. 쓸 수 없으면 원인을 출력하고 종료 코드 1로 끝납니다. 대시보드의 지표 선택 화면에서는 **연결 확인**을 누릅니다. 저장하지 않은 설정도 확인할 수 있습니다. API 제공자를 확인하면 요청 한 번만큼 요금이 나올 수 있습니다.
+주소 앞뒤 공백, 끝의 `/`, 붙여 넣은 `/chat/completions`는 지우고 씁니다. 짧은 요청 한 번을 보내 응답 시간과 응답 형식을 출력합니다. 쓸 수 없으면 원인을 출력하고 종료 코드 1로 끝납니다. 대시보드의 지표 선택 화면에서는 **연결 확인**을 누릅니다. 저장하지 않은 설정도 확인할 수 있습니다. API 제공자를 확인하면 요청 한 번만큼 요금이 나올 수 있습니다.
 
 서버의 모델 목록에 입력한 이름이 없으면 함께 알려 줍니다. 일부 로컬 서버는 이름이 틀려도 이미 올린 모델로 답하므로, 이 안내가 나오면 어떤 모델이 판정하는지 확인하세요.
 
@@ -66,11 +66,11 @@ Ragas와 RAGChecker 지표, 세부 항목 지표는 정해진 구조의 JSON 응
 | `judge_rate_limited` | 사용량 제한 | 기다리거나 한도를 확인 |
 | `judge_timeout` | 응답 시간 초과 | 서버 부하를 확인하거나 작은 모델을 사용 |
 | `judge_format_unsupported` | 구조화된 JSON 응답을 지원하지 않음 | 서버를 업데이트하거나 교체 |
+| `judge_server_error` | 서버가 처리 중 실패함(HTTP 500 등) | 서버 로그를 확인. 메모리가 부족하면 모든 요청이 실패할 수 있음 |
 | `judge_context_exceeded` | 요청이 모델의 문맥 길이보다 김 | 서버의 문맥 길이를 늘림 |
 | `judge_request_rejected` | 그 밖의 이유로 요청을 거절함 | 표시된 서버 응답을 확인 |
-| `judge_server_error` | 서버가 처리 중 실패함 | 서버 로그를 확인 |
 | `judge_output_truncated` | 답이 길이 제한에서 잘림 | 문맥 길이를 늘리거나 긴 추론이 없는 모델을 사용 |
 | `judge_refused` | 모델이 답변을 거부함 | 요청 내용을 확인 |
 | `invalid_judge_output` | 답했지만 형식이 틀림 | 더 큰 모델을 사용 |
 
-`judge_format_unsupported`까지 위의 아홉 가지는 답변과 무관한 문제이므로 [요청을 저장하지 않고 건너뜁니다](external-requests.md#판정-모델을-쓸-수-없을-때). 나머지는 이유와 함께 **측정 실패**로 남습니다.
+`judge_server_error`까지 위의 열 가지는 답변과 무관한 문제이므로 [요청을 저장하지 않고 건너뜁니다](external-requests.md#판정-모델을-쓸-수-없을-때). 나머지는 이유와 함께 **측정 실패**로 남습니다.
