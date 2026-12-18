@@ -23,6 +23,10 @@ from ragang.toolkits.selection import Selection
 
 class RunHistoryTests(unittest.TestCase):
     def setUp(self):
+        # These tests cover replay bookkeeping, which must not depend on the optional Ragas package.
+        installed = patch("ragang.toolkits.replay.dependencies_installed", return_value=True)
+        installed.start()
+        self.addCleanup(installed.stop)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
