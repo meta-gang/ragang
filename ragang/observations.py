@@ -49,7 +49,8 @@ def _normalize(event):
     request_id = event.get("request_id")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", request_id):
         raise ObservationError("request_id must be a 1–128 character identifier using letters, digits, _, - or .")
-    row = {"request_id": request_id, "release": _text(event.get("release"), "release"),
+    # Surrounding spaces would make "v1 " a separate release that is listed exactly like "v1".
+    row = {"request_id": request_id, "release": _text(event.get("release"), "release").strip(),
            "query": _text(event.get("query"), "query")}
     answer = event.get("answer")
     if answer is not None and not isinstance(answer, str):

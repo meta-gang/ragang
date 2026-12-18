@@ -26,6 +26,7 @@ import {
   compareModuleRuns,
 } from './analysis';
 import type { EvaluationRun } from '../../globals/types';
+import { applyHistoryMessage, mergeHistoryRuns } from './historyMerge';
 import { historyOnly } from '../../utils/dashboardMode';
 import { isExperimentalMetric } from './metricGuide';
 import { metricDisplayCatalog, runDisplayNames, runKey, moduleDisplayNames } from '../../utils/display';
@@ -53,20 +54,21 @@ export const DashboardPage: React.FC = () => {
   const [error, setError] = useState(''),
     [connection, setConnection] = useState('연결 확인 중'),
     [loaded, setLoaded] = useState(false);
+  // Saved states by run, so that a partial history message can be merged into its run.
+  const savedStates = useRef<Record<string, Record<string, unknown>>>({});
   useEffect(() => {
     const currentLocalRequest = (id: unknown) => typeof id === 'string' && socket.latestRequest()?.id === id;
     const history = (data: any) => {
       if (!data.history || typeof data.history !== 'object') return;
       setConnection('연결됨');
-      const parsed: EvaluationRun[] = Object.entries(data.history)
-        .filter(([, v]) => v && typeof v === 'object')
-        .map(([ts, states]) => transformData({ ts, states, started_at: data.run_started_at?.[ts] }));
-      parsed.sort((a, b) => a.date.localeCompare(b.date) || a.timestamp.localeCompare(b.timestamp));
-      setRuns((previous) =>
-        [...parsed, ...previous.filter((r) => r.persisted === false && !parsed.some((p) => p.runId === r.runId))].sort(
-          (a, b) => a.date.localeCompare(b.date),
-        ),
+      const applied = applyHistoryMessage(savedStates.current, data);
+      savedStates.current = applied.saved;
+      // A change to a run that this page never received in full needs the whole history again.
+      if (applied.resync) socket.send({ topic: 'start!' });
+      const parsed: EvaluationRun[] = applied.changed.map((ts) =>
+        transformData({ ts, states: applied.saved[ts], started_at: data.run_started_at?.[ts] }),
       );
+      setRuns((previous) => mergeHistoryRuns(previous, parsed, data.partial === true, applied.removed));
       setLoaded(true);
       setError('');
     };

@@ -273,9 +273,14 @@ class LiveObservationTests(unittest.IsolatedAsyncioTestCase):
                     key = next(iter(first['history']))
                     self.assertEqual(first['run_started_at'][key], first['history'][key]['r-001']['run_metadata']['started_at'])
                     append_observation(path, **EVENTS[1])
+                    # Live changes arrive as partial messages that hold only the new or changed runs.
+                    latest = dict(first['history'])
                     async with asyncio.timeout(8):
                         while True:
-                            latest = json.loads(await client.recv())['history']
+                            update = json.loads(await client.recv())
+                            self.assertIs(update.get('partial'), True)
+                            self.assertNotIn(key, update['history'])
+                            latest.update(update['history'])
                             if len(latest) == 2:
                                 break
                     self.assertEqual(results(list(latest.values())[1]['r-002'])['refund_window'], (0, None))

@@ -15,18 +15,31 @@ from ragang.exceptions.user.cli import NoConfigFileException
 
 
 def read_queries(path: Path, *, generated: bool = False) -> list[str]:
-    """Use the same input contract for CLI and dashboard batch execution."""
-    with open(path, encoding='utf-8') as source:
-        if generated:
-            data = json.load(source)
-            if not isinstance(data, dict) or not isinstance(data.get('query'), list):
-                raise ValueError("Generated query JSON must contain a 'query' array")
-            values = [item.get('query') if isinstance(item, dict) else item for item in data['query']]
-            if any(not isinstance(value, str) or not value.strip() for value in values):
-                raise ValueError('Generated queries must be non-empty strings')
-            queries = [value.strip() for value in values]
-        else:
-            queries = [line.strip() for line in source if line.strip()]
+    """Use the same input contract for CLI and dashboard batch execution.
+
+    A UTF-8 byte order mark, which Windows editors add, is not part of the first question.
+
+    Raises:
+        ValueError: If the file is not UTF-8, the generated JSON is malformed, or no question remains.
+    """
+    try:
+        with open(path, encoding='utf-8-sig') as source:
+            text = source.read()
+    except UnicodeDecodeError:
+        raise ValueError('The query file is not UTF-8 text. Save it as UTF-8 and try again') from None
+    if generated:
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            raise ValueError(f'The generated query file is not valid JSON ({exc.msg} at line {exc.lineno})') from None
+        if not isinstance(data, dict) or not isinstance(data.get('query'), list):
+            raise ValueError("Generated query JSON must contain a 'query' array")
+        values = [item.get('query') if isinstance(item, dict) else item for item in data['query']]
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise ValueError('Generated queries must be non-empty strings')
+        queries = [value.strip() for value in values]
+    else:
+        queries = [line.strip() for line in text.split('\n') if line.strip()]
     if not queries:
         raise ValueError('The query file contains no non-empty questions')
     return queries

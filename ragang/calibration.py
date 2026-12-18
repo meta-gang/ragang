@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import json
+import os
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -221,6 +222,20 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
                                 for policy, labels in policies.items()}}
 
 
+def normalize_endpoint(endpoint):
+    """Return the base URL without surrounding spaces, a trailing slash or a pasted ``/chat/completions``.
+
+    Addresses are often copied from documentation or a terminal with a stray space, which a URL parser
+    ignores but an HTTP client sends, so the request would fail as unreachable or not found.
+    """
+    if not isinstance(endpoint, str):
+        return endpoint
+    endpoint = endpoint.strip().rstrip("/")
+    if endpoint.endswith("/chat/completions"):
+        endpoint = endpoint[:-len("/chat/completions")]
+    return endpoint
+
+
 def validate_loopback_endpoint(endpoint):
     """Accept only plain local base URLs, so judged data stays on this machine.
 
@@ -265,6 +280,7 @@ class LoopbackJudge:
         Raises:
             ValueError: If the address is not a plain loopback URL.
         """
+        endpoint = normalize_endpoint(endpoint)
         validate_loopback_endpoint(endpoint)
         self.max_tokens = max_tokens
         self.url = endpoint.rstrip("/") + "/chat/completions"
@@ -363,6 +379,32 @@ def configure_parser(parser):
     parser.set_defaults(func=run)
 
 
+LABEL_FIELDS = frozenset({"request_id", "group_id", "query", "documents", "answerable", "answer", "abstained",
+                          "answer_correct", "conversation"})
+
+
+def _read_rows(path):
+    """Read UTF-8 JSONL labels. A byte order mark from Windows editors is accepted.
+
+    Raises:
+        SystemExit: If the file is not UTF-8 or a line is not JSON.
+    """
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            lines = list(stream)
+    except UnicodeDecodeError:
+        raise SystemExit(f"{path} is not UTF-8 text. Save it as UTF-8 and try again.") from None
+    rows = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except ValueError as exc:
+            raise SystemExit(f"Line {number} of {path} is not valid JSON: {exc.msg}.") from None
+    return rows
+
+
 def run(args):
     """Run ``ragang calibrate`` and write the report.
 
@@ -370,13 +412,27 @@ def run(args):
         SystemExit: If the output would overwrite the input, the model name is empty or the judge cannot be
             used. A report whose judgments were all unmeasured is written, and the exit status is 1.
     """
-    if args.output is not None and args.output.exists() and args.input.samefile(args.output):
-        raise SystemExit("Input and output paths must differ")
+    if not args.input.is_file():
+        raise SystemExit(f"Labeled request file not found: {args.input}")
+    if args.output is not None:
+        if args.output.exists() and args.input.samefile(args.output):
+            raise SystemExit("Input and output paths must differ")
+        # Checked before judging, which can take a long time, so that the report is not lost at the end.
+        parent = args.output.parent
+        if args.output.is_dir() or not parent.is_dir() or not os.access(parent, os.W_OK):
+            raise SystemExit(f"Cannot write the report to {args.output}. Choose a file in an existing, writable folder.")
     if not args.model.strip():
         raise SystemExit("Enter the judge model name with --model.")
+    rows = _read_rows(args.input)
+    try:
+        _validate(rows)
+    except ValueError as exc:
+        raise SystemExit(f"{args.input}: {exc}") from None
+    unknown = sorted({key for row in rows if isinstance(row, dict) for key in row} - LABEL_FIELDS)
+    if unknown:
+        print(f"Ignoring unknown field(s): {', '.join(unknown)}. Known fields: {', '.join(sorted(LABEL_FIELDS))}.",
+              file=sys.stderr)
     with LoopbackJudge(args.endpoint, args.model) as judge:
-        with args.input.open(encoding="utf-8") as stream:
-            rows = [json.loads(line) for line in stream if line.strip()]
         try:
             report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
                                group_intervals=getattr(args, "group_intervals", False))

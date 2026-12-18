@@ -13,20 +13,32 @@ from ragang.observations import ObservationError, ObservationEvaluator
 
 
 def _load_metrics(path):
+    """Return the metrics of a trusted local Python file, or the default lexical metric.
+
+    Raises:
+        SystemExit: If the file is missing or does not define ``metrics()`` returning a list of metrics.
+    """
     if path is None:
         return [JaccardSimilarityMetric(["observed.query", "observed.ret_docs"])]
     path = Path(path).resolve()
+    if not path.is_file():
+        raise SystemExit(f"Metrics file not found: {path}")
     spec = spec_from_file_location("ragang_observation_config", path)
     if spec is None or spec.loader is None:
-        raise ValueError("--metrics requires a Python file defining metrics()")
+        raise SystemExit("--metrics requires a Python file defining metrics()")
     module = module_from_spec(spec)
     sys.modules[spec.name] = module
     sys.path.insert(0, str(path.parent))
     try:
         spec.loader.exec_module(module)
-        return module.metrics()
+        if not callable(getattr(module, "metrics", None)):
+            raise SystemExit(f"{path.name} must define a function metrics() that returns a list of metrics.")
+        metrics = module.metrics()
     finally:
         sys.path.pop(0)
+    if not isinstance(metrics, (list, tuple)):
+        raise SystemExit(f"metrics() in {path.name} returned {type(metrics).__name__}; return a list of metrics.")
+    return list(metrics)
 
 
 def _lines(path: Path, follow: bool):
@@ -66,6 +78,8 @@ def _lines(path: Path, follow: bool):
                     break
 
 
+_BOM = b"\xef\xbb\xbf"
+
 # Seconds between attempts while following a live feed.
 _FIRST_DELAY, _LONGEST_DELAY = 2, 60
 
@@ -102,43 +116,71 @@ def run(args):
     A request whose judge is unavailable is not saved. A batch skips it, and ``--follow`` waits.
 
     Raises:
-        SystemExit: If at least one record was rejected or skipped.
+        SystemExit: If the input or metrics file is unusable, at least one record was rejected or skipped
+            (status 1), or the user stopped it with Ctrl+C (status 130).
     """
-    worker = ObservationEvaluator(args.flow_id, _load_metrics(args.metrics), project_root=Path.cwd(), storage=args.storage)
+    source = Path(args.input)
+    if source.is_dir() or (not args.follow and not source.is_file()):
+        raise SystemExit(f"Observation file not found: {source}")
+    try:
+        worker = ObservationEvaluator(args.flow_id, _load_metrics(args.metrics), project_root=Path.cwd(),
+                                      storage=args.storage)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     saved = known = rejected = skipped = consecutive = 0
     reason = None
-    for number, raw in _lines(Path(args.input), args.follow):
-        if not raw.strip():
-            continue
-        try:
-            event = json.loads(raw.decode("utf-8"))
-        except (ValueError, RecursionError):
-            print(f"Line {number} rejected (invalid UTF-8 JSON).", file=sys.stderr, flush=True)
-            rejected += 1
-            continue
-        try:
-            # After repeated failures a batch only looks up the rest, so a hanging judge is not asked each time.
-            new = (_record_when_available(worker, event, number) if args.follow
-                   else worker.record(event, evaluate=consecutive < MAX_CONSECUTIVE_OUTAGES))
-            if new:
-                saved += 1
-                consecutive = 0
-            else:
-                known += 1
-        except ObservationError as exc:
-            print(f"Line {number} rejected ({exc}).", file=sys.stderr, flush=True)
-            rejected += 1
-        except JudgeUnavailable as exc:
-            reason = reason or exc
-            skipped += 1
-            consecutive += 1
-            if consecutive <= MAX_CONSECUTIVE_OUTAGES:
-                print(f"Line {number} skipped, not saved: {exc}", file=sys.stderr, flush=True)
-            if consecutive == MAX_CONSECUTIVE_OUTAGES and not args.follow:
-                print("The judge is still unavailable. The remaining new requests are skipped.",
-                      file=sys.stderr, flush=True)
+    interrupted = False
+    lines = _lines(source, args.follow)
+    try:
+        for number, raw in lines:
+            if not raw.strip():
+                continue
+            if number == 1 and raw.startswith(_BOM):
+                # Windows editors start a UTF-8 file with a byte order mark.
+                raw = raw[len(_BOM):]
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                print(f"Line {number} rejected (not UTF-8 text; save the file as UTF-8).", file=sys.stderr, flush=True)
+                rejected += 1
+                continue
+            try:
+                event = json.loads(text)
+            except (ValueError, RecursionError):
+                print(f"Line {number} rejected (invalid JSON).", file=sys.stderr, flush=True)
+                rejected += 1
+                continue
+            try:
+                # After repeated failures a batch only looks up the rest, so a hanging judge is not asked each time.
+                new = (_record_when_available(worker, event, number) if args.follow
+                       else worker.record(event, evaluate=consecutive < MAX_CONSECUTIVE_OUTAGES))
+                if new:
+                    saved += 1
+                    consecutive = 0
+                else:
+                    known += 1
+            except ObservationError as exc:
+                print(f"Line {number} rejected ({exc}).", file=sys.stderr, flush=True)
+                rejected += 1
+            except JudgeUnavailable as exc:
+                reason = reason or exc
+                skipped += 1
+                consecutive += 1
+                if consecutive <= MAX_CONSECUTIVE_OUTAGES:
+                    print(f"Line {number} skipped, not saved: {exc}", file=sys.stderr, flush=True)
+                if consecutive == MAX_CONSECUTIVE_OUTAGES and not args.follow:
+                    print("The judge is still unavailable. The remaining new requests are skipped.",
+                          file=sys.stderr, flush=True)
+    except KeyboardInterrupt:
+        # Ctrl+C is how a live feed is stopped. Every saved request is already on disk.
+        interrupted = True
+    finally:
+        lines.close()
     print(f"{saved} saved, {known} already recorded, {rejected} rejected" + (f", {skipped} skipped." if skipped else "."))
     if skipped:
         print(f"Skipped requests were not saved. {reason} Then run the same command again.")
+    if interrupted:
+        print("Stopped. Run the same command again to continue; saved requests are not evaluated twice.")
+        raise SystemExit(130)
     if rejected or skipped:
         raise SystemExit(1)

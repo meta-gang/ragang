@@ -32,10 +32,14 @@ def run(args: Namespace):
     if not query_path.is_file():
         raise SystemExit(f"Query file not found: datas/queries/{args.query_path}")
 
+    try:
+        queries = read_queries(query_path, generated=q_source == 'generated')
+    except ValueError as exc:
+        raise SystemExit(f"datas/queries/{args.query_path}: {exc}.") from None
+
     print(ANSIStyler.style('Running queries...', fore_color='light-cyan', font_style='bold'))
 
     engine = create_engine(user_root, flow_id)
-    queries = read_queries(query_path, generated=q_source == 'generated')
 
     print(ANSIStyler.style(f"Running {len(queries)} queries", fore_color='cyan'))
     if not queries:
