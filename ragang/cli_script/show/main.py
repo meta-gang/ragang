@@ -76,9 +76,10 @@ def dashboard_handler(web_path: Path, host: str, port: int, session_token: str |
                 return
             if request_path in {'/', '/index.html'}:
                 content = (web_path / 'index.html').read_text(encoding='utf-8')
-                # The build has no favicon. An empty icon keeps the browser from requesting one and logging a 404.
-                content = content.replace('</head>', '<link rel="icon" href="data:,">'
-                                                     '<script src="./ragang-session.js"></script></head>')
+                # A build without an inline favicon gets an empty icon, so the browser does not request
+                # /favicon.ico and log a 404.
+                icon = '' if 'rel="icon"' in content else '<link rel="icon" href="data:,">'
+                content = content.replace('</head>', icon + '<script src="./ragang-session.js"></script></head>')
                 payload = content.encode()
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')

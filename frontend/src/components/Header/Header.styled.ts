@@ -89,22 +89,6 @@ export const TitleWrapper = styled(NavLink)`
     padding: 0;
   }
 `;
-export const BrandMark = styled.span`
-  display: grid;
-  place-items: center;
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: #fff;
-  @media (max-width: 640px) {
-    width: 32px;
-    height: 32px;
-    flex-basis: 32px;
-    border-radius: 9px;
-  }
-`;
 export const BrandCopy = styled.span`
   display: flex;
   flex-direction: column;
@@ -112,10 +96,18 @@ export const BrandCopy = styled.span`
   min-width: 0;
 `;
 export const Title = styled.span`
-  font-size: 18px;
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  display: block;
+  color: var(--text);
+  svg {
+    display: block;
+    width: 124px;
+    height: auto;
+  }
+  @media (max-width: 640px) {
+    svg {
+      width: 104px;
+    }
+  }
 `;
 export const Subtitle = styled.span`
   font-size: 11px;

@@ -66,7 +66,7 @@ export const RunControls = styled.section`
     min-width: 0;
     min-height: 44px;
     padding: 9px 32px 9px 12px;
-    border: 1px solid var(--control-border, #8795ad);
+    border: 1px solid var(--control-border, #8a8a8a);
     border-radius: 8px;
     background: var(--surface);
     color: var(--text);
@@ -220,7 +220,7 @@ export const Badge = styled.span<{ $tone?: 'success' | 'danger' | 'accent' }>`
       ? 'var(--danger-soft, #fff0f2)'
       : p.$tone === 'success'
         ? 'var(--success-soft, #e9f7f3)'
-        : 'var(--accent-soft, #eeedff)'};
+        : 'var(--accent-soft, #ebebeb)'};
 `;
 
 export const Section = styled.section`
@@ -508,7 +508,7 @@ export const Disclosure = styled.details`
 export const ModalOverlay = styled.div`
   position: fixed;
   inset: 0;
-  background: rgba(23, 36, 59, 0.5);
+  background: rgba(17, 17, 17, 0.5);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -524,7 +524,7 @@ export const DialogPanel = styled.div`
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 18px;
-  box-shadow: 0 20px 80px rgba(23, 36, 59, 0.2);
+  box-shadow: 0 20px 80px rgba(17, 17, 17, 0.2);
   width: min(1120px, 100%);
   max-height: 90dvh;
   overflow-y: auto;
@@ -563,7 +563,7 @@ export const ZoomedQueryWrapper = styled.div`
 export const BinSelect = styled.select`
   min-height: 44px;
   width: 100%;
-  border: 1px solid var(--control-border, #8795ad);
+  border: 1px solid var(--control-border, #8a8a8a);
   border-radius: 8px;
   padding: 8px 12px;
   color: var(--text);

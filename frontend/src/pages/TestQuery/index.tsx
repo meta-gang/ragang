@@ -138,9 +138,9 @@ export const TestQueryPage: React.FC = () => {
     targetHandle: edge.isFeedback ? 'feedback-in' : 'in',
     type: edge.isFeedback ? 'feedback' : 'smoothstep',
     data: { laneX: edge.laneX },
-    markerEnd: { type: MarkerType.ArrowClosed, color: edge.isFeedback ? '#b16a1b' : '#91a0b7' },
+    markerEnd: { type: MarkerType.ArrowClosed, color: edge.isFeedback ? '#b16a1b' : '#9a9a9a' },
     style: {
-      stroke: edge.isFeedback ? '#b16a1b' : '#91a0b7',
+      stroke: edge.isFeedback ? '#b16a1b' : '#9a9a9a',
       strokeWidth: 1.7,
       strokeDasharray: edge.isFeedback ? '6 4' : undefined,
     },

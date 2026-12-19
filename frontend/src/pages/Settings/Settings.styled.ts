@@ -142,7 +142,7 @@ export const OptionBox = styled.label<{ $selected: boolean }>`
     display: block;
   }
   &:focus-within {
-    outline: 3px solid #4f46e530;
+    outline: 3px solid #11111130;
     outline-offset: 2px;
   }
 `;
@@ -203,7 +203,7 @@ export const FileToggleItem = styled.label<{ $selected: boolean }>`
     color: var(--accent);
   }
   &:focus-within {
-    outline: 3px solid #4f46e530;
+    outline: 3px solid #11111130;
     outline-offset: 2px;
   }
 `;
@@ -260,7 +260,7 @@ const Button = styled.button`
   font-weight: 650;
   font-size: 13px;
   &:focus-visible {
-    outline: 3px solid #4f46e540;
+    outline: 3px solid #11111140;
     outline-offset: 3px;
   }
 `;
@@ -269,7 +269,7 @@ export const SubmitButton = styled(Button)`
   background: var(--accent);
   border: 1px solid var(--accent);
   &:hover {
-    background: #4338ca;
+    background: #333333;
   }
   &:disabled {
     color: var(--muted);

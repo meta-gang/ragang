@@ -2,6 +2,25 @@
 
 2026-12-13부터 UI 소스는 이 저장소의 `frontend/`에 있다. 그 전 기록의 커밋은 별도 UI 저장소(`RAG-APP-UI`, 이후 `ragang-frontend`)의 것이다.
 
+## 2026-12-19 로고에 맞춘 검정 테마
+
+UI 소스는 이 저장소 커밋 `0318481be21e41b337cdf195cbe0956bae6f1dba`의 `frontend/`이다. Node 22.23.5와 npm 10.9.9로 새로 복제한 저장소에서 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 133개와 타입 검사를 통과했다. 강조색을 남색에서 검정으로, 회색을 푸른 기 없는 중립 회색으로 바꾸고, 본문 배경을 연한 도트 그리드로 바꿨다. 사이드바에 RAGANG 워드마크(체크 R)와 SVG 파비콘을 넣었다. 차트 계열 색은 색각 검사를 통과하는 8색으로 바꿨다. 실제 `ragang show --history-only` 서버와 Chrome에서 화면을 확인했다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `662.e0c63d18857bb49a30dd.js` | `b5351d5dd91247c735ed14894ccb73c690f47e8767a6014eb675d4db49a10068` |
+| `662.e0c63d18857bb49a30dd.js.LICENSE.txt` | `094c09dd9a1c32399df9c83b9eb719dc338e666f67f79d22b22421ab98722ddc` |
+| `662.e0c63d18857bb49a30dd.js.map` | `1fa02711bb401774ceee96dcacce116f5f773ebad6f4f7326a6b3f27de3aa2b4` |
+| `index.html` | `058d1eb1e0b00ffecd200088e4250257622d7b2aefaf4638d98465c1097076d9` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.3cfe8977c0df9b6c2066.js` | `231e8c300b0c8a4bef0f56496fa5698a5b36a84d050261a5d22c8cd881846d63` |
+| `main.3cfe8977c0df9b6c2066.js.map` | `d05ed684a0dc4db7bcd9cada26a86deb7d9b0efc470f9d3a9f24fa5a9a54603b` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `e1a36599beff05e8e9bcc68e6c343bd5e643c9f36b9bf679d747989ca125d774` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-18 실시간 기록을 바뀐 부분만 받기
 
 UI 소스는 이 저장소 커밋 `75f494bcd4d69e94a41df37d186d5c3635bb77c5`의 `frontend/`이다. Node 22.23.5와 npm 10.9.9로 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 133개와 타입 검사를 통과했다. `--history-only` 대시보드가 보내는 `partial` 기록 메시지(새 실행, 늘어난 실행의 새 요청, 지운 실행)를 화면의 기록에 합친다. 실제 `ragang show --history-only` 서버와 Chrome에서 실시간 수집 중 화면이 갱신되는지 확인했다.
