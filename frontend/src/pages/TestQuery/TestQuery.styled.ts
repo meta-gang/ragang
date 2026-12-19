@@ -130,7 +130,7 @@ export const FlowPanel = styled(Panel)<{ $expanded?: boolean }>`
       ? 'position: relative; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; overflow: auto;'
       : ''}
   .react-flow__controls {
-    box-shadow: 0 3px 14px #17243b16;
+    box-shadow: 0 3px 14px #11111116;
     border: 1px solid var(--border);
     border-radius: 8px;
     overflow: hidden;
@@ -153,7 +153,7 @@ export const GraphOverlay = styled.div`
   z-index: 90;
   padding: 16px;
   box-sizing: border-box;
-  background: rgba(23, 36, 59, 0.35);
+  background: rgba(17, 17, 17, 0.35);
   display: flex;
   @media (max-width: 640px) {
     padding: 8px;
@@ -163,7 +163,7 @@ export const GraphCanvas = styled.div<{ $expanded?: boolean }>`
   height: ${(p) => (p.$expanded ? 'auto' : '560px')};
   min-height: ${(p) => (p.$expanded ? '180px' : '320px')};
   flex: ${(p) => (p.$expanded ? '1 1 0' : '0 0 auto')};
-  background: #fafbfe;
+  background: #fafafa;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
@@ -216,7 +216,7 @@ export const ResetButton = styled.button`
     color: var(--text);
   }
   &:focus-visible {
-    outline: 3px solid #4f46e540;
+    outline: 3px solid #11111140;
     outline-offset: 2px;
   }
 `;
@@ -313,7 +313,7 @@ export const StyledInput = styled.input`
     color: var(--muted);
   }
   &:focus {
-    outline: 3px solid #4f46e526;
+    outline: 3px solid #11111126;
     border-color: var(--accent);
   }
 `;
@@ -328,7 +328,7 @@ export const SendButton = styled.button`
   font-weight: 650;
   flex-shrink: 0;
   &:hover {
-    background: #4338ca;
+    background: #333333;
   }
 `;
 export const Spinner = styled.span`
@@ -339,7 +339,7 @@ export const Spinner = styled.span`
   }
   width: 12px;
   height: 12px;
-  border: 2px solid #c4c0ff;
+  border: 2px solid #bdbdbd;
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: live-spin 1s linear infinite;

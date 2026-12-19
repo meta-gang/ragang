@@ -77,20 +77,20 @@ interface DashboardViewProps {
 }
 
 const axis = {
-  stroke: '#52617a',
-  tick: { fontSize: 12, fill: '#52617a' },
+  stroke: '#5c5c5c',
+  tick: { fontSize: 12, fill: '#5c5c5c' },
   tickLine: false,
   axisLine: false,
   minTickGap: 20,
 };
 const tooltipStyle = {
   backgroundColor: '#ffffff',
-  borderColor: '#dce3ee',
+  borderColor: '#e2e2e2',
   borderRadius: 10,
-  color: '#17243b',
+  color: '#111111',
   fontSize: 13,
   lineHeight: 1.7,
-  boxShadow: '0 6px 20px rgba(23,36,59,0.08)',
+  boxShadow: '0 6px 20px rgba(17, 17, 17,0.08)',
 };
 const confidenceLabel = (confidence: string) =>
   ({ high: t('높음'), medium: t('중간'), low: t('낮음') })[confidence] || t('미기록');
@@ -131,7 +131,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const language = getLanguage();
   const metricText = (identity: string) => metricLabels[identity] || t('지표');
   const moduleText = (id: string) => moduleLabels[id] || moduleDisplayName(id);
-  const color = (index: number) => moduleColors[index % moduleColors.length] || '#4f46e5';
+  const color = (index: number) => moduleColors[index % moduleColors.length] || '#111111';
   const queryText = (id: string | undefined, text: string) => {
     const index = selectedRun?.queryOutcomes?.findIndex((q) => q.queryId === id) ?? -1;
     return index >= 0 ? questionDisplayName(text, index + 1) : text;
@@ -354,21 +354,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       initialDimension={{ width: 480, height: 260 }}
                     >
                       <BarChart data={metric.data} margin={{ top: 12, right: 12, left: 0, bottom: 8 }}>
-                        <CartesianGrid vertical={false} stroke="#e8edf5" />
+                        <CartesianGrid vertical={false} stroke="#ececec" />
                         <XAxis
                           {...axis}
                           dataKey="range"
                           height={42}
-                          tick={{ fontSize: 12, fill: '#52617a' }}
+                          tick={{ fontSize: 12, fill: '#5c5c5c' }}
                           interval="preserveStartEnd"
                         />
                         <YAxis {...axis} width={38} allowDecimals={false} />
-                        <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#f0f3f9' }} />
+                        <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#f1f1f1' }} />
                         <Bar
                           isAnimationActive={false}
                           dataKey="count"
                           name={aggregation === 'step' ? t('실행 표본 수') : t('질문 표본 수')}
-                          fill="#4f46e5"
+                          fill="#111111"
                           radius={[4, 4, 0, 0]}
                           maxBarSize={42}
                         />
@@ -676,7 +676,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 initialDimension={{ width: 480, height: 260 }}
               >
                 <LineChart data={modulePerformanceData} margin={{ top: 14, right: 20, left: 0, bottom: 8 }}>
-                  <CartesianGrid vertical={false} stroke="#e8edf5" />
+                  <CartesianGrid vertical={false} stroke="#ececec" />
                   <XAxis {...axis} dataKey="date" />
                   <YAxis {...axis} width={48} domain={[0, 100]} unit="%" />
                   <Tooltip contentStyle={tooltipStyle} />
@@ -711,7 +711,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       initialDimension={{ width: 480, height: 260 }}
                     >
                       <LineChart data={data} margin={{ top: 14, right: 12, left: 0, bottom: 8 }}>
-                        <CartesianGrid vertical={false} stroke="#e8edf5" />
+                        <CartesianGrid vertical={false} stroke="#ececec" />
                         <XAxis {...axis} dataKey="date" />
                         <YAxis
                           {...axis}
@@ -752,10 +752,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   initialDimension={{ width: 480, height: 260 }}
                 >
                   <BarChart data={zoomedFrequencyData} margin={{ top: 14, right: 12, left: 0, bottom: 8 }}>
-                    <CartesianGrid vertical={false} stroke="#e8edf5" />
+                    <CartesianGrid vertical={false} stroke="#ececec" />
                     <XAxis {...axis} dataKey="range" interval="preserveStartEnd" />
                     <YAxis {...axis} width={38} allowDecimals={false} />
-                    <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#f0f3f9' }} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#f1f1f1' }} />
                     <Bar
                       isAnimationActive={false}
                       dataKey="count"
@@ -766,7 +766,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {zoomedFrequencyData.map((entry, index) => (
                         <Cell
                           key={index}
-                          fill={selectedBinIndex === index ? '#087f70' : '#4f46e5'}
+                          fill={selectedBinIndex === index ? '#111111' : '#a6a6a6'}
                           cursor="pointer"
                           onClick={() => handleFrequencyBarClick(entry)}
                         />

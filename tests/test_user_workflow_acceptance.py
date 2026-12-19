@@ -230,6 +230,30 @@ assert get_history('sample_rag')
                 server.server_close()
                 thread.join()
 
+    def test_http_bootstrap_keeps_build_favicon(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'index.html').write_text(
+                '<head><link rel="icon" href="data:image/svg+xml,x"></head><body>dashboard</body>')
+            server = HTTPServer(('127.0.0.1', 0), lambda *a, **k: dashboard_handler(
+                root, '127.0.0.1', server.server_port, 'synthetic-session')(*a, **k))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                conn = http.client.HTTPConnection('127.0.0.1', server.server_port)
+                conn.request('GET', '/')
+                response = conn.getresponse()
+                self.assertEqual(response.status, 200)
+                page = response.read()
+                self.assertIn(b'ragang-session.js', page)
+                self.assertIn(b'href="data:image/svg+xml,x"', page)
+                self.assertNotIn(b'href="data:,"', page)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
+
     def test_websocket_rejects_foreign_origin_and_missing_session(self):
         async def exercise():
             cont = RAGContainer('audit', [Starter('starter', is_starter=True), Output('output', linker=Linker('starter'))])

@@ -1,2 +1,2 @@
 /** Series colours shared by every dashboard chart, in assignment order. */
-export const CHART_COLORS = ['#4f46e5', '#087f70', '#b56313', '#a13c69', '#52709b', '#7950b4', '#a6472d', '#326870'];
+export const CHART_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];

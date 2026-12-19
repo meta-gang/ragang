@@ -104,7 +104,7 @@ const Stack = styled.div`
   border-radius: 99px;
   overflow: hidden;
   display: flex;
-  background: #e4e9f1;
+  background: #e6e6e6;
   span:nth-child(1) {
     background: #087a5b;
   }

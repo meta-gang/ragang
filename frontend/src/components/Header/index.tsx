@@ -1,6 +1,7 @@
 import { t, isLocale, locales, setLanguage, useLanguage } from '../../i18n';
 import React, { type ReactNode } from 'react';
-import { BarChart3, Layers3, ListChecks, Workflow } from 'lucide-react';
+import { BarChart3, ListChecks, Workflow } from 'lucide-react';
+import { RagangWordmark } from './RagangLogo';
 import * as S from './Header.styled';
 import fontLicense from '../../assets/fonts/Pretendard-LICENSE.txt';
 import { historyOnly } from '../../utils/dashboardMode';
@@ -11,11 +12,10 @@ export const Header: React.FC = () => {
   return (
     <S.HeaderContainer>
       <S.TitleWrapper to="/dashboard" aria-label={t('RAGANG 홈')}>
-        <S.BrandMark aria-hidden="true">
-          <Layers3 size={22} strokeWidth={1.8} />
-        </S.BrandMark>
         <S.BrandCopy>
-          <S.Title>RAGANG</S.Title>
+          <S.Title>
+            <RagangWordmark />
+          </S.Title>
           <S.Subtitle>{t('RAG 평가 워크스페이스')}</S.Subtitle>
         </S.BrandCopy>
       </S.TitleWrapper>

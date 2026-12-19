@@ -251,7 +251,7 @@ const Confirmation = styled(S.DialogPanel)`
   button {
     min-height: 44px;
     padding: 8px 18px;
-    border: 1px solid var(--control-border, #8795ad);
+    border: 1px solid var(--control-border, #8a8a8a);
     border-radius: 8px;
     background: var(--surface);
     color: var(--text);

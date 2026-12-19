@@ -53,7 +53,7 @@ export const ModuleNode = ({ data }: { data: { label: string; status: string; re
   const loading = data.status === 'loading' || data.status === 'start';
   const complete = data.status === 'completed' || data.status === 'end';
   const failed = data.status === 'failed';
-  const color = failed ? '#b42338' : loading ? '#4f46e5' : complete ? '#087f70' : '#52617a';
+  const color = failed ? '#b42338' : loading ? '#111111' : complete ? '#087f70' : '#5c5c5c';
   return (
     <div
       style={{
@@ -61,17 +61,17 @@ export const ModuleNode = ({ data }: { data: { label: string; status: string; re
         height: GRAPH_NODE_HEIGHT,
         boxSizing: 'border-box',
         borderRadius: 12,
-        border: `1px solid ${failed || loading || complete ? color : '#dce3ee'}`,
+        border: `1px solid ${failed || loading || complete ? color : '#e2e2e2'}`,
         background: failed ? '#fff0f2' : '#fff',
-        boxShadow: loading ? '0 3px 16px #4f46e51c' : '0 2px 7px #17243b08',
+        boxShadow: loading ? '0 3px 16px #1111111c' : '0 2px 7px #11111108',
         padding: '12px 14px',
-        color: '#17243b',
+        color: '#111111',
         textAlign: 'left',
         pointerEvents: 'all',
       }}
       aria-label={`${data.label} · ${moduleStatusText(data.status)}${data.repetitions ? t(' · {0}회 실행', data.repetitions) : ''}`}
     >
-      <Handle type="target" id="in" position={Position.Top} style={{ background: '#a1aec2', width: 7, height: 7 }} />
+      <Handle type="target" id="in" position={Position.Top} style={{ background: '#a6a6a6', width: 7, height: 7 }} />
       <Handle
         type="target"
         id="feedback-in"
@@ -106,14 +106,14 @@ export const ModuleNode = ({ data }: { data: { label: string; status: string; re
         )}
         <span>{moduleStatusText(data.status)}</span>
         {!!data.repetitions && (
-          <span style={{ marginLeft: 'auto', color: '#52617a' }}>{t('{0}회 실행', data.repetitions)}</span>
+          <span style={{ marginLeft: 'auto', color: '#5c5c5c' }}>{t('{0}회 실행', data.repetitions)}</span>
         )}
       </div>
       <Handle
         type="source"
         id="out"
         position={Position.Bottom}
-        style={{ background: '#a1aec2', width: 7, height: 7 }}
+        style={{ background: '#a6a6a6', width: 7, height: 7 }}
       />
       <Handle
         type="source"
@@ -158,11 +158,11 @@ const CustomTooltip = ({ active, payload, seriesLabels }: any) =>
     <div
       style={{
         background: '#fff',
-        border: '1px solid #dce3ee',
+        border: '1px solid #e2e2e2',
         padding: 12,
         borderRadius: 8,
         fontSize: 12,
-        color: '#17243b',
+        color: '#111111',
         maxWidth: 320,
       }}
     >
@@ -311,11 +311,11 @@ export const TestQueryView: React.FC<TestQueryViewProps> = ({
       </S.TestQueryHeader>
       <S.Legend>
         <span>
-          <i style={{ background: '#a1aec2' }} />
+          <i style={{ background: '#a6a6a6' }} />
           {t('대기')}
         </span>
         <span>
-          <i style={{ background: '#4f46e5' }} />
+          <i style={{ background: '#111111' }} />
           {t('실행 중')}
         </span>
         <span>
@@ -344,7 +344,7 @@ export const TestQueryView: React.FC<TestQueryViewProps> = ({
             elementsSelectable={false}
             proOptions={{ hideAttribution: true }}
           >
-            <Background color="#dce3ee" gap={22} size={1} />
+            <Background color="#e2e2e2" gap={22} size={1} />
             <Controls showInteractive={false} showFitView={false} />
           </ReactFlow>
         ) : (
@@ -511,15 +511,15 @@ export const TestQueryView: React.FC<TestQueryViewProps> = ({
                 <S.MetricTitle>{seriesLabels[name] || t('지표')}</S.MetricTitle>
                 <ResponsiveContainer width="100%" height={190}>
                   <LineChart data={liveMetricsHistory} margin={{ top: 8, right: 20, left: 0, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#dce3ee" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e2e2" />
                     <XAxis
                       dataKey="queryNumber"
-                      stroke="#52617a"
+                      stroke="#5c5c5c"
                       fontSize={12}
                       label={{ value: t('결과 수신 순서'), position: 'insideBottom', offset: -5 }}
                     />
                     <YAxis
-                      stroke="#52617a"
+                      stroke="#5c5c5c"
                       fontSize={12}
                       domain={liveSeriesDomain(name, metrics, liveMetricsHistory)}
                       allowDataOverflow={false}
@@ -554,18 +554,18 @@ export const TestQueryView: React.FC<TestQueryViewProps> = ({
                         <S.MetricTitle>{metricText(metric.name)}</S.MetricTitle>
                         <ResponsiveContainer width="100%" height={140}>
                           <BarChart data={metric.distribution}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#dce3ee" />
+                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e2e2" />
                             <XAxis
                               dataKey="range"
-                              stroke="#52617a"
+                              stroke="#5c5c5c"
                               fontSize={12}
                               minTickGap={24}
                               interval="preserveStartEnd"
                               height={44}
                             />
-                            <YAxis stroke="#52617a" allowDecimals={false} fontSize={12} />
-                            <Tooltip contentStyle={{ backgroundColor: '#fff', borderColor: '#dce3ee', fontSize: 12 }} />
-                            <Bar isAnimationActive={false} dataKey="count" name={t('평가 결과 수')} fill="#4f46e5" />
+                            <YAxis stroke="#5c5c5c" allowDecimals={false} fontSize={12} />
+                            <Tooltip contentStyle={{ backgroundColor: '#fff', borderColor: '#e2e2e2', fontSize: 12 }} />
+                            <Bar isAnimationActive={false} dataKey="count" name={t('평가 결과 수')} fill="#111111" />
                           </BarChart>
                         </ResponsiveContainer>
                       </S.MetricBox>

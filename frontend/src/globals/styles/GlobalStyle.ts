@@ -11,15 +11,16 @@ export const GlobalStyle = createGlobalStyle`
   }
   :root {
     color-scheme: light;
-    --app-bg: #f5f7fb;
+    --app-bg: #fafafa;
+    --app-bg-dot: #d9d9d9;
     --surface: #ffffff;
-    --surface-soft: #f0f3f9;
-    --text: #17243b;
-    --muted: #52617a;
-    --border: #dce3ee;
-    --control-border: #8795ad;
-    --accent: #4f46e5;
-    --accent-soft: #eeedff;
+    --surface-soft: #f1f1f1;
+    --text: #111111;
+    --muted: #5c5c5c;
+    --border: #e2e2e2;
+    --control-border: #8a8a8a;
+    --accent: #111111;
+    --accent-soft: #ebebeb;
     --success: #087566;
     --success-soft: #e8f5f1;
     --danger: #b42338;
@@ -31,7 +32,9 @@ export const GlobalStyle = createGlobalStyle`
   body {
     margin: 0;
     padding: 0;
-    background: var(--app-bg);
+    background-color: var(--app-bg);
+    background-image: radial-gradient(var(--app-bg-dot) 1px, transparent 1px);
+    background-size: 20px 20px;
     color: var(--text);
     font-family: var(--font-family);
     font-size: 14px;
@@ -67,10 +70,10 @@ export const GlobalStyle = createGlobalStyle`
   pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 5px; }
   ::selection { background: var(--accent-soft); color: var(--text); }
-  * { scrollbar-width: thin; scrollbar-color: #bbc6d8 transparent; }
+  * { scrollbar-width: thin; scrollbar-color: #c4c4c4 transparent; }
   ::-webkit-scrollbar { width: 7px; height: 7px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #bbc6d8; border-radius: 8px; }
+  ::-webkit-scrollbar-thumb { background: #c4c4c4; border-radius: 8px; }
   @media (max-width: 640px) { h1 { font-size: 24px; } }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
