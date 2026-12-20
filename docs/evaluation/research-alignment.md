@@ -27,8 +27,8 @@ WHY-oriented diagnosis에 직접 연결되는 1차 출처만 구현 결정에 �
 
 ## 보류
 
-- Multi-judge agreement, repeated-judge variance, bootstrap confidence interval
-- Claim-level citation verification(실제 citation span이 있는 pipeline에 한정 필요)
+- ~~Multi-judge agreement, repeated-judge variance, bootstrap confidence interval~~ → 2026-12에 구현([판정 모델 문서](judge-models.md))
+- ~~Claim-level citation verification~~ → 2026-12에 답변이 `[n]` 인용을 다는 pipeline에 한정해 `CitationSupportMetric`으로 구현
 - GraphRAG entity/triple/community 전용 quality metric
 - Cluster-aware 대규모 statistical protocol
 - Token/cost telemetry의 adapter 표준화

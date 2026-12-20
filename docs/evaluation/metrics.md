@@ -52,6 +52,7 @@ Range는 이론/구현상 범위이고 calibration을 의미하지 않습니다.
 | `A2RTruthfulFaithfulnessMetric` | Claim이 retrieval과 **모순되지 않는지** 평가한 `Truthful` 비율 | `ret_docs, gen` → unitless `[0,1]`, ↑ | Unsupported claim도 모순이 없으면 truthful일 수 있어 grounding과 다름 | API 실패, claim 없음, verdict parsing 실패 |
 | `A2RYNFaithfulnessMetricSingleCall` | 한 call JSON에서 claim별 grounded boolean 비율 | `ret_docs, gen` → unitless `[0,1]`, ↑ | 기본 answer 2000자, document 5개 truncation; 큰 prompt/model 민감 | 빈 answer, API/JSON/schema 실패, evaluation 없음 |
 | `A2RHybridFaithfulnessMetric` | 별도 claim extraction 후 batch별 grounded JSON 판정, 전체 grounded 비율 | `ret_docs, gen` → unitless `[0,1]`, ↑ | 기본 상위 5문서만 판단; batch/model/prompt 민감 | 빈 answer/claim, 어느 batch든 API/JSON/count mismatch |
+| `CitationSupportMetric` *(v1)* | 답변 문장별로 처음 인용한 문서(`[1]`, `[2, 3]`의 첫 번호)가 문장을 완전(1)·부분(0.5)·불지지(0)하는지 판정. `measure="precision"`은 인용한 문장 기준, `"recall"`은 인용 없는 문장을 0으로 넣은 전체 문장 기준 평균(TREC 2025 RAG support 평가) | `gen, ret_docs` → `ratio`, ↑ | 첫 인용만 판정하며 나머지 인용 수는 `later_citations_ignored`에 기록. 검색 결과에 없는 번호는 판정 없이 0. 인용 형식은 대괄호 숫자만 인식 | 인용 표시가 없는 답변, 인용 문장 30개 또는 총 16000자 초과, API/JSON 실패, 판정 누락 |
 
 ## End-to-end metrics
 

@@ -19,7 +19,10 @@ To establish the de facto open standard for ground-truth-free evaluation, diagno
 - [x] **Selective Generation Signals (2026-12)**: Gold-free context sufficiency and answer abstention judges with combined diagnosis.
 - [x] **Language-Aware Lexical Metrics (2026-12)**: Morphological (Kiwi) analysis and stopword removal for Korean/English token metrics.
 - [ ] **Multi-Run Distribution Analysis**: Extended statistical aggregation across repeated runs (bootstrapping for large sample sizes, inter-annotator agreement metrics for LLM judges).
-- [ ] **Judge Reliability Benchmarking**: Quantifying LLM judge self-consistency, positional sensitivity, and prompt sensitivity under fixed temperature regimes.
+- [x] **Judge Repeatability & Agreement (2026-12)**: `calibrate --repeat` disagreement rate and Krippendorff α, Cohen κ against human labels, and `ragang judge agreement` across judges.
+- [x] **Human-Anchored Judge Means (2026-12)**: Prediction-powered (PPI++) correction of judge means with a random human-labeled subset (`ragang judge correct`).
+- [x] **Citation Support (2026-12)**: TREC 2025 RAG-style weighted citation precision and recall for answers that cite retrieved documents.
+- [ ] **Judge Reliability Benchmarking**: Positional and prompt sensitivity of LLM judges.
 - [ ] **Token & Energy Telemetry**: Granular token consumption and latency profiling per pipeline module.
 - [ ] **Agentic Tool-Use Diagnostics**: Specialized observation rules for tool call retries, parameter parsing errors, and multi-turn conversational RAG state.
 

@@ -1,8 +1,11 @@
-"""Check whether a judge model can be used, and name the cause if it cannot."""
+"""Check whether a judge model can be used, how far judges agree, and correct judge means with human labels."""
 
+import json
 import locale
 import logging
+import math
 import os
+from pathlib import Path
 
 from ragang.judge_availability import MESSAGES, JudgeUnavailable
 from ragang.toolkits.judges import PROVIDERS, probe_judge
@@ -52,6 +55,18 @@ def configure_parser(parser):
     check.add_argument("--provider", choices=tuple(PROVIDERS), default="local",
                        help="A cloud provider reads its API key from the environment and may charge for the request")
     check.set_defaults(func=run_check)
+    agreement = commands.add_parser(
+        "agreement", help="Compare the judgments that 'ragang calibrate --judgments' wrote for two or more judges")
+    agreement.add_argument("files", nargs="+", type=Path, help="Judgment JSONL files, one per judge")
+    agreement.set_defaults(func=run_agreement)
+    correct = commands.add_parser(
+        "correct", help="Estimate the mean human score from judge scores and a random sample of human labels")
+    correct.add_argument("--scores", type=Path, required=True,
+                         help='JSONL with {"id": ..., "score": number} for every item the judge scored')
+    correct.add_argument("--labels", type=Path, required=True,
+                         help='JSONL with {"id": ..., "label": number} for a uniformly random sample of those items')
+    correct.add_argument("--confidence", type=float, default=0.95, help="Interval coverage (default: %(default)s)")
+    correct.set_defaults(func=run_correct)
 
 
 def run_check(args):
@@ -86,3 +101,113 @@ def run_check(args):
     print(text["mode"].format(mode=result["structured_output"]))
     if result["model_listed"] is False:
         print(text["unlisted"])
+
+
+def _jsonl(path):
+    """Read UTF-8 JSONL objects.
+
+    Raises:
+        SystemExit: If the file is missing, not UTF-8, or a line is not a JSON object.
+    """
+    if not path.is_file():
+        raise SystemExit(f"File not found: {path}")
+    rows = []
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            for number, line in enumerate(stream, 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError as exc:
+                    raise SystemExit(f"Line {number} of {path} is not valid JSON: {exc.msg}.") from None
+                if not isinstance(row, dict):
+                    raise SystemExit(f"Line {number} of {path} is not a JSON object.")
+                rows.append((number, row))
+    except UnicodeDecodeError:
+        raise SystemExit(f"{path} is not UTF-8 text. Save it as UTF-8 and try again.") from None
+    return rows
+
+
+def _key(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _score(value):
+    return value is None or (type(value) in (int, float) and math.isfinite(value))
+
+
+def run_agreement(args):
+    """Print the chance-corrected agreement of judges per metric, using each judge's first answer.
+
+    Raises:
+        SystemExit: If fewer than two files are given or a row is malformed.
+    """
+    from ragang.judge_reliability import cohen_kappa, krippendorff_alpha
+
+    if len(args.files) < 2:
+        raise SystemExit("Give the judgment files of at least two judges.")
+    judges = []
+    for path in args.files:
+        first = {}
+        models = set()
+        for number, row in _jsonl(path):
+            if not (_key(row.get("metric")) and _key(row.get("item")) and type(row.get("repeat")) is int
+                    and _score(row.get("score"))):
+                raise SystemExit(f"Line {number} of {path} needs metric, item, repeat and a numeric or null score.")
+            models.add(row.get("model"))
+            if row["repeat"] == 1:
+                if (row["metric"], row["item"]) in first:
+                    raise SystemExit(f"Line {number} of {path} repeats a judgment of the same item.")
+                first[row["metric"], row["item"]] = row["score"]
+        judges.append({"file": str(path), "models": sorted(map(str, filter(None, models))), "first": first})
+    report = {"judges": [{"file": judge["file"], "models": judge["models"]} for judge in judges], "metrics": {}}
+    for metric in sorted({metric for judge in judges for metric, _ in judge["first"]}):
+        items = sorted({item for judge in judges for name, item in judge["first"] if name == metric})
+        units = [[judge["first"].get((metric, item)) for judge in judges] for item in items]
+        entry = {"items": len(items),
+                 "items_judged_by_all": sum(all(value is not None for value in unit) for unit in units),
+                 "krippendorff_alpha": krippendorff_alpha(units)["alpha"]}
+        if len(judges) == 2:
+            entry["cohen"] = cohen_kappa([unit[0] for unit in units], [unit[1] for unit in units])
+        report["metrics"][metric] = entry
+    if not report["metrics"]:
+        raise SystemExit("The files hold no judgments.")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+def run_correct(args):
+    """Print the prediction-powered estimate of the mean human score.
+
+    Raises:
+        SystemExit: If the files are malformed, a labeled item has no judge score, or too few items are labeled.
+    """
+    from ragang.judge_reliability import ppi_mean
+
+    scores = {}
+    for number, row in _jsonl(args.scores):
+        if not _key(row.get("id")) or row.get("score") is None or not _score(row.get("score")):
+            raise SystemExit(f"Line {number} of {args.scores} needs a text id and a numeric score.")
+        if row["id"] in scores:
+            raise SystemExit(f"Line {number} of {args.scores} repeats the id {row['id']}.")
+        scores[row["id"]] = row["score"]
+    labels = {}
+    for number, row in _jsonl(args.labels):
+        if not _key(row.get("id")) or row.get("label") is None or not _score(row.get("label")):
+            raise SystemExit(f"Line {number} of {args.labels} needs a text id and a numeric label.")
+        if row["id"] in labels:
+            raise SystemExit(f"Line {number} of {args.labels} repeats the id {row['id']}.")
+        labels[row["id"]] = row["label"]
+    missing = sorted(set(labels) - set(scores))
+    if missing:
+        raise SystemExit(f"{len(missing)} labeled item(s) have no judge score, for example {missing[0]}. "
+                         "Label only items that the judge scored.")
+    labeled = sorted(labels)
+    try:
+        report = ppi_mean([labels[key] for key in labeled], [scores[key] for key in labeled],
+                          [score for key, score in scores.items() if key not in labels], confidence=args.confidence)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    report["assumption"] = ("The labeled items are a uniformly random sample of the scored items, and labels and "
+                            "scores share one scale and criterion.")
+    print(json.dumps(report, ensure_ascii=False, indent=2))

@@ -77,7 +77,7 @@ def main():
     configure_calibration(subparsers.add_parser("calibrate", help="Check a local judge against labeled RAG requests"))
 
     # $ ragang judge check --model <name>
-    configure_judge(subparsers.add_parser("judge", help="Check the connection to a judge model"))
+    configure_judge(subparsers.add_parser("judge", help="Check a judge model, compare judges, or correct judge means"))
 
     # $ ragang run
     parser_run = subparsers.add_parser("run", help="Run RAGANG project at cli ")

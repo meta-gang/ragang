@@ -21,6 +21,40 @@ ragang calibrate labels.jsonl --model my-local-model --endpoint http://127.0.0.1
 
 판정을 시작하기 전에 입력 파일과 `--output` 위치를 확인하므로, 폴더가 없으면 판정 없이 바로 끝납니다. 라벨 파일의 UTF-8 BOM은 무시하고, 모르는 필드(예: `answer_corect` 같은 오타)는 이름을 알려 줍니다. 보고서에서 정답을 잘못 막은 비율과 오답을 통과시킨 비율을 함께 봅니다. `--case-ids`를 붙이면 사람과 다르게 판정한 요청을 찾아볼 수 있습니다. 모델이나 양자화 방식, 업무 주제가 바뀌면 다시 검증하세요. [입력 형식과 보고서 읽는 법](../validation/KOREAN_JUDGE_CALIBRATION.md)
 
+## 판정이 얼마나 흔들리는지, 판정 모델끼리 얼마나 맞는지
+
+같은 질문을 여러 번 물어도 판정이 같은지 `--repeat`로 확인합니다. 반복마다 seed를 하나씩 올려 보내고, 결과(`outcomes`)에는 첫 번째 판정만 씁니다.
+
+```bash
+ragang calibrate labels.jsonl --model my-local-model --repeat 5 --temperature 0.7 --judgments a.jsonl --output report.json
+```
+
+- `repeatability`: 지표별로 반복 판정이 한 번이라도 달라진 항목 수와 비율(`disagreement_rate`), 반복 판정 사이의 Krippendorff α입니다. temperature 0이라도 서버에 따라 판정이 바뀔 수 있습니다. 측정하지 못한 반복은 `unmeasured_judgments`에 함께 셉니다.
+- `label_agreement`: 첫 판정과 사람 라벨의 Cohen κ입니다. 맞힌 비율(`observed_agreement`)에서 우연히 맞을 비율(`expected_agreement`)을 뺀 값이라, 라벨이 한쪽으로 몰려 있을 때 일치율보다 정직합니다. 판정이 한 가지 값만 낼 때처럼 κ를 정의할 수 없으면 `null`입니다.
+- `--judgments`: 판정 하나하나를 JSONL로 남깁니다. 판정 모델마다 이 파일을 만든 뒤 두 모델 이상을 비교합니다.
+
+```bash
+ragang judge agreement a.jsonl b.jsonl
+```
+
+지표별로 모든 모델이 판정한 항목 수와 Krippendorff α를, 모델이 둘이면 Cohen κ도 출력합니다. 각 모델의 첫 번째 판정을 비교합니다. 판정 모델끼리 일치해도 둘 다 틀릴 수 있으므로 사람 라벨과의 κ와 함께 읽으세요. TREC 2025 RAG 트랙에서도 자동 판정은 실행 단위 순위는 사람과 잘 맞았지만 질문 단위 관련도 판정의 κ는 0.21 이하였습니다. [TREC 2025 RAG Track](https://trec.nist.gov/pubs/trec34/papers/Overview_rag.pdf)
+
+## 사람 라벨로 판정 평균 보정하기
+
+판정 모델의 평균은 사람의 평균과 크게 다를 수 있습니다. RAGTruth에서 판정 모델은 답변의 사실 정확도를 55.6%로, 사람은 86.2%로 봤다는 보고가 있습니다. [Human-Anchored Factuality Evaluation](https://arxiv.org/abs/2609.00494) 전체 요청은 판정 모델이 채점하고, 무작위로 고른 일부만 사람이 채점하면 `ragang judge correct`가 사람 기준 평균을 추정합니다.
+
+```bash
+ragang judge correct --scores judge_scores.jsonl --labels human_labels.jsonl
+```
+
+`judge_scores.jsonl`의 각 줄은 `{"id": "visit-42", "score": 1}`, `human_labels.jsonl`은 `{"id": "visit-42", "label": 0}`입니다. 사람이 채점한 항목에도 판정 점수가 있어야 합니다. 출력의 `estimate`와 `interval`이 보정한 평균과 95% 구간이고, 비교용으로 사람 라벨만 쓴 `human_only`, 보정하지 않은 `judge_only_estimate`, 라벨 구간에서 판정 모델이 사람보다 높거나 낮게 준 정도(`judge_bias_on_labeled`)가 함께 나옵니다. `effective_labeled`는 같은 폭의 구간을 사람 라벨만으로 얻으려면 몇 개가 필요한지입니다.
+
+계산은 prediction-powered inference(PPI++)입니다. 판정 모델의 가중치(`judge_weight`)는 0에서 1 사이에서 데이터로 정하므로, 판정 모델이 사람 점수를 전혀 예측하지 못하면 사람 라벨만 쓴 결과와 같아집니다. [PPI++](https://arxiv.org/abs/2311.01453) · [판정 모델 오류 보정 비교](https://arxiv.org/abs/2601.05420) 다음 조건이 맞아야 구간을 믿을 수 있습니다.
+
+- 사람이 채점할 항목을 전체에서 **무작위로** 고릅니다. 판정이 애매한 항목만 고르면 구간이 틀립니다.
+- 라벨과 점수가 같은 기준과 척도를 씁니다. 예를 들어 판정이 "문서에 근거가 있는가"를 재면 사람도 같은 질문에 답합니다. "사실인가"와 섞으면 보정이 의미를 잃습니다. [기준 불일치 연구](https://arxiv.org/abs/2610.08026)
+- 사람 라벨이 모두 같거나 항목이 너무 적어 분산을 추정할 수 없으면 `interval`은 `null`입니다.
+
 ## 연결 확인
 
 ```bash

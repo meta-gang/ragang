@@ -62,6 +62,19 @@ ragang show -F support --history-only
 
 항목 평가는 질문당 최대 8개 항목, 입력당 자료 최대 10개, 총 12,000자, 인용 후보 96개까지 지원합니다. 인용 가능한 번호는 전부 원문을 가리킵니다. 그 문장이 정말 해당 항목을 뒷받침하는지는 판정 모델이 판단하므로 오류가 생길 수 있습니다.
 
+## 답변의 인용이 문장을 뒷받침하는지
+
+답변이 `구매 후 7일 이내에 신청하세요 [1].`처럼 검색 문서 번호를 인용한다면 `CitationSupportMetric`으로 인용을 확인합니다. 번호는 기록한 검색 문서 순서의 1부터 셉니다.
+
+```python
+from ragang.metrics.builtin.generator.citation import CitationSupportMetric
+
+CitationSupportMetric(["observed.gen", "observed.ret_docs"], measure="precision", llm_adapter=judge)
+CitationSupportMetric(["observed.gen", "observed.ret_docs"], measure="recall", llm_adapter=judge)
+```
+
+판정 모델은 문장마다 처음 인용한 문서만 읽고 완전히 뒷받침(1), 일부만 뒷받침(0.5), 뒷받침하지 않음(0)을 고릅니다. 정밀도는 인용이 달린 문장의 평균이고, 재현율은 인용이 없는 문장을 0으로 넣은 전체 문장의 평균입니다. TREC 2025 RAG 트랙의 support 평가와 같은 방식입니다. 검색 결과에 없는 번호를 인용하면 판정 없이 0으로 셉니다. 인용 표시가 하나도 없는 답변은 미평가로 남기므로, 인용을 달도록 만든 파이프라인에서만 쓰세요. 화면에서는 문장별 판정과 인용 번호를 함께 볼 수 있습니다. [TREC 2025 RAG Track](https://trec.nist.gov/pubs/trec34/papers/Overview_rag.pdf)
+
 ## 앞선 대화가 있는 질문
 
 `append_observation(..., conversation=[{"role": "user", "content": "개봉한 상품이에요."}])`처럼 현재 질문 이전의 사용자·모델 발화만 시간순으로 넘깁니다. 대시보드에서 요청을 열면 앞선 대화를 펼칠 수 있습니다. 질문 문구가 같아도 이전 대화가 달라지면 CLI와 화면 모두 점수 변화 비교에서 제외합니다. 충분성·답변 보류 지표는 이번에 판정 구현이 바뀌어 이전 버전 이력과의 수치 비교가 제외됩니다.
