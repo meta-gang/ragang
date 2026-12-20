@@ -68,6 +68,8 @@ grounding = A2RYNFaithfulnessMetricSingleCall(params, llm_adapter=judge, reason_
 
 `reason_language`는 근거 충족(`A2RYNFaithfulnessMetricSingleCall`), 문맥 충분성(`ContextSufficiencyMetric`), 답변 회피(`AnswerAbstentionMetric`)에서 쓸 수 있고, `ragang calibrate`에서는 `--reason-language ko`입니다. 지원하는 값은 `ko`, `en`, `zh`, `zh-TW`, `ja`, `es`, `fr`, `de`, `pt`, `ru`, `vi`, `id`입니다. 지정하면 프롬프트에 주장과 이유를 그 언어로만 쓰라는 문장이 붙고, 결과의 `scope.reason_language`와 다른 문자로 쓴 주장·이유 개수(`scope.texts_in_other_language`)가 함께 기록됩니다. 프롬프트가 바뀌므로 지정한 실행과 지정하지 않은 실행은 판정 조건이 다른 실행으로 비교합니다. 지시를 넣어도 작은 모델은 가끔 다른 언어를 섞으니 `texts_in_other_language`를 확인하세요.
 
+2026-12-20에 qwen2.5 7B(Q4_K_M, llama.cpp, temperature 0.7)로 한국어 사내 규정 질문 12개를 세 지표에 한 번씩 판정했습니다. 언어를 지정하지 않으면 주장과 이유 45개 중 23개가 한국어가 아니었고 대부분 중국어였습니다. `reason_language="ko"`를 지정하자 48개 모두 한국어였고, 측정하지 못한 판정은 두 경우 모두 없었습니다. 작은 시험이므로 다른 모델과 언어에서는 직접 확인하세요.
+
 ## 연결 확인
 
 ```bash
