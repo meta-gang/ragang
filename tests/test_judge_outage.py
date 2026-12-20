@@ -161,9 +161,10 @@ class ObservationTests(ProjectCase):
 
 
 class ObserveCommandTests(ProjectCase):
-    def run_observe(self, judge, count, follow=False):
+    def run_observe(self, judge, count, follow=False, events=None):
         path = self.root / "events.jsonl"
-        path.write_text("".join(json.dumps(event(n)) + "\n" for n in range(count)), encoding="utf-8")
+        events = events if events is not None else [event(n) for n in range(count)]
+        path.write_text("".join(json.dumps(item) + "\n" for item in events), encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()
         lines = observe._lines(path, False)
         metrics = [ContextSufficiencyMetric(["observed.query", "observed.ret_docs"], llm_adapter=judge)]
@@ -218,6 +219,37 @@ class ObserveCommandTests(ProjectCase):
         out, _, code, _ = self.run_observe(Judge(), 6)
         self.assertIn("6 saved, 0 already recorded, 0 rejected.", out)
         self.assertEqual((code, len(self.saved())), (0, 6))
+
+    def test_a_metric_that_never_measures_is_reported_and_fails_the_command(self):
+        nonsense = {"text": "nonsense"}
+        out, err, code, _ = self.run_observe(Judge(*[nonsense] * 3), 3)
+        self.assertIn("3 saved, 0 already recorded, 0 rejected.", out)
+        self.assertIn("Context Sufficiency: 0 scored, 3 failed (invalid_judge_output 3), 0 not evaluated", out)
+        self.assertIn("No score at all for: Context Sufficiency.", out)
+        self.assertIn("ragang history list -F support", out)
+        self.assertEqual(err.count("could not be measured (invalid_judge_output"), 1)
+        self.assertEqual((code, len(self.saved())), (1, 3))
+        # The failures stay saved: a second run only finds them and reports nothing new.
+        out, _, code, _ = self.run_observe(Judge(), 3)
+        self.assertIn("0 saved, 3 already recorded, 0 rejected.", out)
+        self.assertNotIn("Measurement failed", out)
+        self.assertEqual(code, 0)
+
+    def test_partial_measurement_failures_are_listed_without_failing_the_command(self):
+        out, err, code, _ = self.run_observe(Judge(None, {"text": "nonsense"}, None), 3)
+        self.assertIn("Context Sufficiency: 2 scored, 1 failed (invalid_judge_output 1), 0 not evaluated", out)
+        self.assertNotIn("No score at all", out)
+        self.assertIn("Line 2: Context Sufficiency could not be measured", err)
+        self.assertEqual(code, 0)
+
+    def test_missing_inputs_are_not_reported_as_measurement_failures(self):
+        events = [event(0), {k: v for k, v in event(1).items() if k != "documents"}]
+        judge = Judge()
+        out, err, code, _ = self.run_observe(judge, 2, events=events)
+        self.assertIn("2 saved", out)
+        self.assertNotIn("Measurement failed", out)
+        self.assertNotIn("could not be measured", err)
+        self.assertEqual((code, judge.calls), (0, 1))
 
 
 class RescoreTests(ProjectCase):

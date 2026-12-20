@@ -185,6 +185,8 @@ class ObservationEvaluator:
         self.source_key = source_key
         # Earlier results of the same saved answers, shown next to a re-scored selection.
         self.carried = carried or {}
+        # Results of the request saved last, so a caller can report measurement failures.
+        self.last_results = ()
         self.metrics = list(metrics)
         if not self.metrics and not (selection or self.selection_store.read()).metrics:
             raise ValueError("Supply observation metrics or select dashboard metrics for this flow")
@@ -351,4 +353,5 @@ class ObservationEvaluator:
         if len(performances) > fresh:
             state.evaluation_summary["carried_over"] = len(performances) - fresh
         state.diagnosis = diagnose_state(state)
+        self.last_results = tuple(performances[:fresh])
         return state

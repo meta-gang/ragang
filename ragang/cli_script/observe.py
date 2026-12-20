@@ -78,6 +78,63 @@ def _lines(path: Path, follow: bool):
                     break
 
 
+# Same split as the dashboard's measurementStatus (frontend/src/pages/Dashboard/analysis.ts): these
+# reasons mean a prerequisite was missing, every other reason means the evaluation itself failed.
+_UNMEASURED = frozenset({"not_evaluated", "insufficient_input", "missing_input", "degenerate_samples"})
+
+
+class _MeasurementTally:
+    """Count scored, failed and unmeasured results of each metric over the requests saved by one command."""
+
+    def __init__(self):
+        self.metrics = {}
+
+    def add(self, number, results):
+        """Count the results of one saved request and announce the first failure of each metric.
+
+        Args:
+            number: Input line of the request.
+            results: Results of the request, in metric order.
+        """
+        for position, result in enumerate(results):
+            entry = self.metrics.setdefault((position, result.metric), {"scored": 0, "unmeasured": 0, "failed": {}})
+            if result.did_eval:
+                entry["scored"] += 1
+                continue
+            failure = result.failure if isinstance(result.failure, dict) else {}
+            kind = failure.get("type") if isinstance(failure.get("type"), str) else "not_evaluated"
+            if kind in _UNMEASURED:
+                entry["unmeasured"] += 1
+                continue
+            if not entry["failed"]:
+                message = str(failure.get("message") or "").strip()[:200]
+                print(f"Line {number}: {result.metric} could not be measured ({kind}" + (f": {message}" if message else "")
+                      + ").", file=sys.stderr, flush=True)
+            entry["failed"][kind] = entry["failed"].get(kind, 0) + 1
+
+    def report(self, flow_id):
+        """Print the metrics that failed to measure.
+
+        Returns:
+            True when a metric failed on at least one request and produced no score at all.
+        """
+        failing = [(name, entry) for (_, name), entry in self.metrics.items() if entry["failed"]]
+        if not failing:
+            return False
+        print("Measurement failed on some saved requests. They are saved as failed and this command does not "
+              "evaluate them again.")
+        for name, entry in failing:
+            reasons = ", ".join(f"{kind} {count}" for kind, count in sorted(entry["failed"].items()))
+            print(f"  {name}: {entry['scored']} scored, {sum(entry['failed'].values())} failed ({reasons}), "
+                  f"{entry['unmeasured']} not evaluated")
+        unscored = [name for name, entry in failing if not entry["scored"]]
+        if unscored:
+            print(f"No score at all for: {', '.join(unscored)}. Check the judge with 'ragang judge check', fix the "
+                  f"cause, delete the run shown by 'ragang history list -F {flow_id}' with 'ragang history delete', "
+                  "and run the same command again.")
+        return bool(unscored)
+
+
 _BOM = b"\xef\xbb\xbf"
 
 # Seconds between attempts while following a live feed.
@@ -116,8 +173,8 @@ def run(args):
     A request whose judge is unavailable is not saved. A batch skips it, and ``--follow`` waits.
 
     Raises:
-        SystemExit: If the input or metrics file is unusable, at least one record was rejected or skipped
-            (status 1), or the user stopped it with Ctrl+C (status 130).
+        SystemExit: If the input or metrics file is unusable, at least one record was rejected or skipped,
+            or a metric failed to measure every saved request it was attempted on (status 1), or the user stopped it with Ctrl+C (status 130).
     """
     source = Path(args.input)
     if source.is_dir() or (not args.follow and not source.is_file()):
@@ -128,6 +185,7 @@ def run(args):
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
     saved = known = rejected = skipped = consecutive = 0
+    tally = _MeasurementTally()
     reason = None
     interrupted = False
     lines = _lines(source, args.follow)
@@ -157,6 +215,7 @@ def run(args):
                 if new:
                     saved += 1
                     consecutive = 0
+                    tally.add(number, worker.last_results)
                 else:
                     known += 1
             except ObservationError as exc:
@@ -179,8 +238,9 @@ def run(args):
     print(f"{saved} saved, {known} already recorded, {rejected} rejected" + (f", {skipped} skipped." if skipped else "."))
     if skipped:
         print(f"Skipped requests were not saved. {reason} Then run the same command again.")
+    unscored = tally.report(args.flow_id)
     if interrupted:
         print("Stopped. Run the same command again to continue; saved requests are not evaluated twice.")
         raise SystemExit(130)
-    if rejected or skipped:
+    if rejected or skipped or unscored:
         raise SystemExit(1)
