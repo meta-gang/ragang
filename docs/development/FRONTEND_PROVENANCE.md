@@ -2,6 +2,25 @@
 
 2026-12-13부터 UI 소스는 이 저장소의 `frontend/`에 있다. 그 전 기록의 커밋은 별도 UI 저장소(`RAG-APP-UI`, 이후 `ragang-frontend`)의 것이다.
 
+## 2026-12-20 12개 화면 언어와 국기
+
+UI 소스는 이 저장소 커밋 `294edf717005e28c67b2c94bda3f7e59d91c3feb`의 `frontend/`이다. Node 22.23.5와 npm 10.9.9로 새로 복제한 저장소에서 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 135개와 타입 검사를 통과했다. 화면 언어에 중국어 간체·번체, 일본어, 스페인어, 프랑스어, 독일어, 포르투갈어, 러시아어, 베트남어, 인도네시아어를 더하고 언어 선택에 국기를 붙였다. 지표 설명, 기본 업무 프로필, 판정 안내도 번역했다. 빌드한 화면을 Chromium에서 일본어, 독일어, 번체로 열어 확인했다.
+
+| 파일 | SHA-256 |
+| --- | --- |
+| `2bc582461caf4e05b51d42787b901205.woff2` | `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` |
+| `662.e0c63d18857bb49a30dd.js` | `b5351d5dd91247c735ed14894ccb73c690f47e8767a6014eb675d4db49a10068` |
+| `662.e0c63d18857bb49a30dd.js.LICENSE.txt` | `094c09dd9a1c32399df9c83b9eb719dc338e666f67f79d22b22421ab98722ddc` |
+| `662.e0c63d18857bb49a30dd.js.map` | `1fa02711bb401774ceee96dcacce116f5f773ebad6f4f7326a6b3f27de3aa2b4` |
+| `index.html` | `8f08dafbae26a62df57da404b35d4681e7e516802506c1746482c00f2e58b7bc` |
+| `licenses/Pretendard-LICENSE.txt` | `d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04` |
+| `main.042b46d2a2bbd7855941.js` | `08bee379faaac4e1781d918304f82d57c917b9015b9e9bc02d0df3f30edaa85c` |
+| `main.042b46d2a2bbd7855941.js.map` | `a26649969b2e16ac5addef83c79ce67b9a4601d2fae1acb247c037e3d4c8e61e` |
+| `main.css` | `c0378f689e6834a74fc60720a80fba0d8ff90ceea3220a67af880fd1b6c2a8e6` |
+| `main.css.map` | `6ec164b95531dc26b48c95f3a63cb86ee643a131a021e3b963e220cfc8ba313a` |
+| `service-worker.js` | `41b073fcb3e2aba0bd696613bd0906279ce3600326d2f1a313c04a3f9c2f8c4a` |
+| `workbox-39fa566e.js` | `4fc0e53b2aa52344aef1a9cd1935bb67122816a6cf52606ccfd1738d3eec9b1c` |
+
 ## 2026-12-19 로고에 맞춘 검정 테마
 
 UI 소스는 이 저장소 커밋 `0318481be21e41b337cdf195cbe0956bae6f1dba`의 `frontend/`이다. Node 22.23.5와 npm 10.9.9로 새로 복제한 저장소에서 `npm ci` 후 두 번 빌드했고 두 빌드의 파일과 내용이 모두 같다. UI 테스트 133개와 타입 검사를 통과했다. 강조색을 남색에서 검정으로, 회색을 푸른 기 없는 중립 회색으로 바꾸고, 본문 배경을 연한 도트 그리드로 바꿨다. 사이드바에 RAGANG 워드마크(체크 R)와 SVG 파비콘을 넣었다. 차트 계열 색은 색각 검사를 통과하는 8색으로 바꿨다. 실제 `ragang show --history-only` 서버와 Chrome에서 화면을 확인했다.
