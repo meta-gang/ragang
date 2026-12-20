@@ -5,6 +5,7 @@ import locale
 import logging
 import math
 import os
+import sys
 from pathlib import Path
 
 from ragang.judge_availability import MESSAGES, JudgeUnavailable
@@ -211,3 +212,5 @@ def run_correct(args):
     report["assumption"] = ("The labeled items are a uniformly random sample of the scored items, and labels and "
                             "scores share one scale and criterion.")
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if report["warning"]:
+        print(report["warning"], file=sys.stderr)

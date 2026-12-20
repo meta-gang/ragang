@@ -490,11 +490,12 @@ def _judge_array(text: str) -> list:
     return value
 
 
-def _request_judge(adapter, prompt: str, query: str) -> str:
+def _request_judge(adapter, prompt: str, query: str, schema: dict | None = None) -> str:
     if adapter is None:
         raise JudgeAdapterError("Judge adapter is not configured")
     try:
-        response = adapter.request(prompt, query)
+        structured = getattr(adapter, "request_json", None) if schema is not None else None
+        response = structured(prompt, query, schema) if callable(structured) else adapter.request(prompt, query)
     except Exception as error:
         if problem := note_judge_problem(error, (prompt, query)):
             raise JudgeAdapterError("Judge adapter failed to return a response", problem) from None
@@ -550,7 +551,8 @@ def _validated_verdicts(evaluations: list, document_count: int,
     return validated
 
 
-def _judge_failure(metric: str, error: BaseException, scope: dict | None = None) -> Performance:
+def _judge_failure(metric: str, error: BaseException, scope: dict | None = None,
+                   metric_version: str = "2") -> Performance:
     # Keep exceptions and adapter outputs out of history/logs. The type is useful;
     # the raw response can contain documents, paths or credentials.
     if isinstance(error, JudgeAdapterError) and error.problem:
@@ -562,7 +564,7 @@ def _judge_failure(metric: str, error: BaseException, scope: dict | None = None)
                    "message": "Judge evaluation could not complete."}
     return Performance(unit="0 to 1", metric=metric, _eval=False,
                        failure=failure, scope=scope,
-                       direction="higher", metric_version="2")
+                       direction="higher", metric_version=metric_version)
 
 
 def _evaluation_scope(ret_docs: list[str], gen: str, max_docs: int,
@@ -578,20 +580,33 @@ def _evaluation_scope(ret_docs: list[str], gen: str, max_docs: int,
     }
 
 
+def _claim_verdict_schema(document_count: int) -> dict:
+    """At least one verdict, so that a judge cannot answer an unsupported answer with an empty list."""
+    item = {"type": "object", "required": ["claim", "grounded"], "properties": {
+        "claim": {"type": "string", "minLength": 1}, "grounded": {"type": "boolean"},
+        "reason": {"type": "string", "minLength": 1},
+        "source_document_indices": {"type": "array", "uniqueItems": True, "items": {
+            "type": "integer", "minimum": 0, "maximum": max(document_count - 1, 0)}}}}
+    return {"type": "array", "minItems": 1, "items": item}
+
+
 class A2RYNFaithfulnessMetricSingleCall(BaseBuiltinMetric):
     """Experimental one-call claim groundedness with strict JSON validation.
 
     Version 2 preserves the numeric scale but rejects malformed verdicts that
-    earlier versions counted as valid scores. Scope and judge evidence are
-    retained; source attribution remains an unverified judge assertion.
+    earlier versions counted as valid scores. Version 3 asks an adapter with
+    ``request_json`` for a non-empty verdict array: judges answered fabricated
+    answers with ``[]``, which left the most clearly wrong answers unmeasured.
+    Scope and judge evidence are retained; source attribution remains an
+    unverified judge assertion.
     """
-    metric_version = "2"
-    prompt_version = "single-call-groundedness-v2"
+    metric_version = "3"
+    prompt_version = "single-call-groundedness-v3"
 
     def __init__(self, param_src, llm_adapter=None, embedding_adapter=None, *, grounding_rubric="default"):
         super().__init__(param_src, llm_adapter, embedding_adapter)
         if grounding_rubric == "ko-pilot-v1":
-            self.prompt_version = "ko-grounding-trial-1"
+            self.prompt_version = "ko-grounding-trial-1+schema"
             self._prompt = KOREAN_PILOT
         elif grounding_rubric == "default":
             self._prompt = DEFAULT_GROUNDING
@@ -609,15 +624,17 @@ class A2RYNFaithfulnessMetricSingleCall(BaseBuiltinMetric):
             _positive_limit(max_docs, "max_docs")
             _positive_limit(max_gen_chars, "max_gen_chars")
         except ValueError as exc:
-            return _judge_failure(metric_name, exc)
+            return _judge_failure(metric_name, exc, metric_version=self.metric_version)
         scope = _evaluation_scope(ret_docs, gen, max_docs, max_gen_chars)
         documents = "\n".join(f"{index}: {document}" for index, document in enumerate(ret_docs[:max_docs]))
         query = f"<Generated Answer>\n{gen[:max_gen_chars]}\n</Generated Answer>\n<Retrieved Documents>\n{documents}\n</Retrieved Documents>"
         try:
-            verdicts = _validated_verdicts(_judge_array(_request_judge(self.llm_adapter, self._prompt, query)),
+            schema = _claim_verdict_schema(scope["documents_evaluated"])
+            verdicts = _validated_verdicts(_judge_array(_request_judge(self.llm_adapter, self._prompt, query, schema)),
                                            scope["documents_evaluated"])
         except Exception as exc:
-            return _judge_failure(metric_name, exc, scope)
+            return _judge_failure(metric_name, exc, scope, self.metric_version)
+        scope["structured_output"] = getattr(self.llm_adapter, "structured_output", None)
         scope["claims_evaluated"] = len(verdicts)
         score = sum(item["grounded"] for item in verdicts) / len(verdicts)
         return Performance(score=score, unit="0 to 1", metric=metric_name,

@@ -171,7 +171,7 @@ class JudgeCalibrationTests(unittest.TestCase):
         self.assertNotIn("7일", json.dumps(report, ensure_ascii=False))
 
     def test_grounding_rubric_matches_public_trial_and_has_separate_provenance(self):
-        adapter = Mock()
+        adapter = Mock(spec=["request"])  # a text-only adapter; structured requests are tested separately
         adapter.request.return_value = {"text": '[{"claim":"기한","grounded":true}]'}
         original = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=adapter)
         pilot = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=adapter, grounding_rubric="ko-pilot-v1")
@@ -183,7 +183,8 @@ class JudgeCalibrationTests(unittest.TestCase):
         self.assertNotEqual(original_prompt, pilot_prompt)
         self.assertEqual(hashlib.sha256(pilot_prompt.encode()).hexdigest(),
                          "b0d44ae64289afea3f2451d1211e4b370f345d65a84fefc0e77a59b2c8d3972b")
-        self.assertEqual(pilot.prompt_version, "ko-grounding-trial-1")
+        # The pilot text is unchanged; the suffix records that adapters with request_json now get a schema.
+        self.assertEqual(pilot.prompt_version, "ko-grounding-trial-1+schema")
         self.assertNotEqual(evaluator_provenance(original)["fingerprint"], evaluator_provenance(pilot)["fingerprint"])
         with self.assertRaises(ValueError):
             A2RYNFaithfulnessMetricSingleCall([], grounding_rubric="unknown")
