@@ -1,6 +1,8 @@
 # Work profiles / 업무 평가 프로필
 
-Use **Language** in the dashboard navigation to switch between Korean and English.
+Use **Language** in the dashboard navigation to switch among 12 languages, including Korean,
+English, Chinese and Japanese. Built-in profile names and checks are translated; a custom profile
+shows its English text in languages other than Korean and English.
 Questions, answers, technical IDs, and source text keep their original wording.
 
 **Work profile** shows checks for retrieval, answer generation, and the final outcome.

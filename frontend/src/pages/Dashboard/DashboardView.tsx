@@ -1,4 +1,4 @@
-import { t, getLanguage } from '../../i18n';
+import { t } from '../../i18n';
 import React from 'react';
 import { TechnicalDetails } from '../../components/TechnicalDetails';
 import { questionDisplayName, moduleDisplayName, terminationDisplayName, traceDisplayRows } from '../../utils/display';
@@ -128,7 +128,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   aggregation,
   notEvaluated,
 }) => {
-  const language = getLanguage();
   const metricText = (identity: string) => metricLabels[identity] || t('지표');
   const moduleText = (id: string) => moduleLabels[id] || moduleDisplayName(id);
   const color = (index: number) => moduleColors[index % moduleColors.length] || '#111111';
@@ -194,9 +193,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </S.ContextBar>
         <p>
           {pipeline &&
-            (language === 'en'
-              ? `${pipeline.attempted} questions. ${pipeline.succeeded} completed, ${pipeline.failed} failed, ${pipeline.unknown} with no status.`
-              : `질문 ${pipeline.attempted}건. 완료 ${pipeline.succeeded}건, 실패 ${pipeline.failed}건, 상태 미기록 ${pipeline.unknown}건.`)}
+            t(
+              '질문 {0}건. 완료 {1}건, 실패 {2}건, 상태 미기록 {3}건.',
+              pipeline.attempted,
+              pipeline.succeeded,
+              pipeline.failed,
+              pipeline.unknown,
+            )}
         </p>
         <S.RunDisclosureRow aria-label={t('실행 요약 상세 정보')}>
           <details>

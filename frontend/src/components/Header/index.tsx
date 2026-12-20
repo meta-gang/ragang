@@ -46,9 +46,9 @@ export const Header: React.FC = () => {
             aria-label={t('언어')}
             onChange={(e) => isLocale(e.target.value) && setLanguage(e.target.value)}
           >
-            {locales.map(({ id, name }) => (
+            {locales.map(({ id, flag, name }) => (
               <option key={id} value={id} lang={id}>
-                {name}
+                {flag} {name}
               </option>
             ))}
           </select>

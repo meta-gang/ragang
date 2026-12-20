@@ -1,11 +1,14 @@
-import { getLanguage, t } from '../i18n';
+import { getLanguage, localized, t } from '../i18n';
 import type { EvaluationRun, ExecutionTraceEvent, MetricScore } from '../globals/types';
 import { metricIdentity } from '../pages/Dashboard/analysis';
 import { isExperimentalMetric } from '../pages/Dashboard/metricGuide';
 
 /** Metric name with its unit, marked when the metric is experimental. */
 export const metricTitle = (metric: MetricScore): string => {
-  const label = metric.scope?.[`profile_label_${getLanguage()}`];
+  const en = metric.scope?.profile_label_en;
+  const ko = metric.scope?.profile_label_ko;
+  const label =
+    typeof en === 'string' && typeof ko === 'string' ? localized({ en, ko }) : metric.scope?.[`profile_label_${getLanguage()}`];
   const name = typeof label === 'string' && label.trim() ? label : metric.name;
   const title = `${name}${metric.unit ? ` [${metric.unit}]` : t(' [단위 없음]')}`;
   return isExperimentalMetric(metric) ? t('{0} (실험 지표)', title) : title;

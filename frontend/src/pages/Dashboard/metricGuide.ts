@@ -1,10 +1,18 @@
 import type { MetricScore } from '../../globals/types';
-import type { Copy } from './profileResults';
+import { type Copy, inEveryLanguage } from '../../i18n';
 
 type Guide = { name: Copy; summary: Copy; direction?: 'higher' | 'lower' };
-const guide = (en: string, ko: string, descEn: string, descKo: string, direction?: 'higher' | 'lower'): Guide => ({
-  name: { en, ko },
-  summary: { en: descEn, ko: descKo },
+/** `{0}` in a name is filled with `values`, so every language table can hold the same template. */
+const guide = (
+  en: string,
+  ko: string,
+  descEn: string,
+  descKo: string,
+  direction?: 'higher' | 'lower',
+  ...values: unknown[]
+): Guide => ({
+  name: inEveryLanguage(ko, en, ...values),
+  summary: inEveryLanguage(descKo, descEn),
   direction,
 });
 const guides: Record<string, Guide> = {
@@ -229,27 +237,30 @@ export function metricGuide(metric: MetricScore) {
     if (!Number.isInteger(k) || k < 1) return undefined;
     if (settings.measure === 'Recall')
       return guide(
-        `Relevant documents found in the top ${k}`,
-        `상위 ${k}개에서 찾은 기준 문서 비율`,
+        'Relevant documents found in the top {0}',
+        '상위 {0}개에서 찾은 기준 문서 비율',
         'Counts the share of all marked relevant documents that appeared within the cutoff.',
         '관련 있다고 표시한 문서 가운데 상위 검색 결과에 포함된 비율입니다.',
         'higher',
+        k,
       );
     if (settings.measure === 'RR')
       return guide(
-        `First relevant result in the top ${k}`,
-        `상위 ${k}개에서 첫 기준 문서 순위`,
+        'First relevant result in the top {0}',
+        '상위 {0}개에서 첫 기준 문서 순위',
         'The first relevant result scores 1 at rank one, 0.5 at rank two, and zero if absent from the cutoff.',
         '첫 관련 문서가 1위면 1점, 2위면 0.5점입니다. 상위 결과에 없으면 0점입니다.',
         'higher',
+        k,
       );
     if (settings.measure === 'nDCG')
       return guide(
-        `Ranking quality in the top ${k}`,
-        `상위 ${k}개 문서의 순위 품질`,
+        'Ranking quality in the top {0}',
+        '상위 {0}개 문서의 순위 품질',
         'Rewards putting documents with higher relevance grades earlier. The best possible ordering scores 1.',
         '관련성이 높다고 표시한 문서가 앞에 있을수록 점수가 올라갑니다. 가장 좋은 순서가 1점입니다.',
         'higher',
+        k,
       );
   }
   if (name === 'SubquestionCoverageMetric') {

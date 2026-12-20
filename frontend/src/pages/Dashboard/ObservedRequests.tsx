@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { EvaluationRun } from '../../globals/types';
-import { t, useLanguage } from '../../i18n';
+import { localized, t, useLanguage } from '../../i18n';
 import { MetricDetails, recordedSignal } from '../../components/MetricDetails';
 import { measurementStatus } from './analysis';
 import { businessOutcome, type CheckStatus, type Profile } from './profileResults';
@@ -105,13 +105,13 @@ export function ObservedRequests({
                 {profile && rubric && checks ? (
                   <>
                     <p>
-                      <strong>{profile.name[locale]}</strong> · {t('업무 기준 버전 {0}', rubric)}
+                      <strong>{localized(profile.name)}</strong> · {t('업무 기준 버전 {0}', rubric)}
                     </p>
                     <p>{t('성공하려면 필수 기준과 최종 처리 기준을 모두 충족해야 합니다.')}</p>
                     <ul>
                       {profile.criteria.map((c) => (
                         <li key={c.id}>
-                          {c.label[locale]} · <strong>{t(checkLabels[checks.get(c.id) ?? 'unknown'])}</strong>
+                          {localized(c.label)} · <strong>{t(checkLabels[checks.get(c.id) ?? 'unknown'])}</strong>
                           {c.stage === 'end_to_end' ? ` (${t('최종 처리')})` : c.critical ? ` (${t('필수')})` : ''}
                         </li>
                       ))}

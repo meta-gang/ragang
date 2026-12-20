@@ -1,7 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import { Info } from 'lucide-react';
-import { t, useLanguage } from '../i18n';
+import { localized, t, useLanguage } from '../i18n';
 import { getJudgeNotice, subscribeJudgeNotice } from '../utils/judge';
 
 const Notice = styled.p`
@@ -37,7 +37,7 @@ export function JudgeNotice({ models = [] }: { models?: (string | undefined)[] }
     <Notice role="note">
       <Info size={15} aria-hidden="true" />
       <span>
-        {notice[locale] ?? notice.en}
+        {localized({ en: notice.en ?? '', ko: notice.ko ?? '', ...notice })}
         {!!names.length && (
           <>
             {' '}

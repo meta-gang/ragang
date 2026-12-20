@@ -1,5 +1,7 @@
 /** English copy, keyed by the Korean source text. See `t` for `{0}` and `{0|one|many}`. */
 export const english: Readonly<Record<string, string>> = {
+  '질문 {0}건. 완료 {1}건, 실패 {2}건, 상태 미기록 {3}건.':
+    '{0} {0|question|questions}. {1} completed, {2} failed, {3} with no status.',
   '직전 실행 자동 선택 · {0}': 'Previous run (automatic) · {0}',
   '앞선 대화 보기': 'View earlier conversation',
   사용자: 'User',

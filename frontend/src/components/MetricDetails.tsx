@@ -1,4 +1,4 @@
-import { t, useLanguage } from '../i18n';
+import { localized, t, useLanguage } from '../i18n';
 import React from 'react';
 import styled from 'styled-components';
 import { directionDisplayName } from '../utils/display';
@@ -157,7 +157,7 @@ export function MetricDetails({ metric }: { metric: MetricScore }) {
   return (
     <Details>
       {isJudgeMetric(metric) && evaluated && <JudgeNotice models={[judgeModel(metric)]} />}
-      {guide && <p>{guide.summary[locale]}</p>}
+      {guide && <p>{localized(guide.summary)}</p>}
       {typeof scope?.carried_from_run === 'string' && (
         <p>{t('이전 평가에서 가져온 결과입니다. 이번에 다시 채점하지 않았습니다.')}</p>
       )}
