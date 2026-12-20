@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import json
+import math
 import os
 import sys
 from collections import Counter, defaultdict
@@ -12,6 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ragang.conversation import CONVERSATION_VERSION, validate_conversation
+from ragang.judge_reliability import cohen_kappa, repeat_agreement
 from ragang.judge_availability import (
     FORMAT_UNSUPPORTED, MAX_CONSECUTIVE_OUTAGES, REQUEST_REJECTED, TRANSIENT, JudgeRequestError, JudgeUnavailable,
     chat_answer, watch_judge,
@@ -128,7 +130,8 @@ def _vote(failures, metric, *inputs):
     return result.score
 
 
-def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default", group_intervals=False):
+def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default", group_intervals=False,
+              repeat=1, judgments=None):
     """Measure label-conditional outcomes, optionally identifying cases to review.
 
     The caller controls the adapter and model. One group denotes the same question and
@@ -141,6 +144,11 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
         include_case_ids: Whether to list mismatched and unmeasured cases.
         grounding_rubric: Instructions for judging claim support.
         group_intervals: Whether to add exact 95% intervals over independent groups.
+        repeat: How many times to ask the judge each question. Outcomes use the first answer; the
+            others measure how often the judge changes its answer. An adapter with a ``seed``
+            attribute gets a different seed for each repeat.
+        judgments: List that receives one ``{"metric", "item", "repeat", "score"}`` row per
+            judgment, so that other judges can be compared on the same items.
 
     Returns:
         The JSON-ready report.
@@ -151,6 +159,8 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
     """
     rows = list(rows)
     _validate(rows)
+    if type(repeat) is not int or not 1 <= repeat <= 10:
+        raise ValueError("repeat must be an integer from 1 to 10")
     context = ContextSufficiencyMetric([], llm_adapter=llm_adapter)
     refusal = AnswerAbstentionMetric([], llm_adapter=llm_adapter)
     grounding = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=llm_adapter, grounding_rubric=grounding_rubric)
@@ -166,6 +176,32 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
     refusal_scores = {}
     failures = _Failures(Counter)
     review = []
+    repeats = defaultdict(list)
+    label_pairs = defaultdict(lambda: ([], []))
+    base_seed = getattr(llm_adapter, "seed", None)
+
+    def ask(metric, item, *inputs):
+        """Return the first judgment and keep the repeats for the agreement report."""
+        name = type(metric).__name__
+        scores = []
+        try:
+            for index in range(repeat):
+                if base_seed is not None:
+                    llm_adapter.seed = base_seed + index
+                scores.append(_vote(failures, metric, *inputs))
+        finally:
+            if base_seed is not None:
+                llm_adapter.seed = base_seed
+        repeats[name].append(scores)
+        if judgments is not None:
+            judgments.extend({"metric": name, "item": item, "repeat": index + 1, "score": score}
+                             for index, score in enumerate(scores))
+        return scores[0]
+
+    def agree(metric, decision, label):
+        decisions, labels = label_pairs[type(metric).__name__]
+        decisions.append(decision)
+        labels.append(label)
 
     def record_judgment(name, group, mismatch, request_id=None):
         outcomes[name].add(group, mismatch)
@@ -180,9 +216,10 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
         query, documents = row["query"], row["documents"]
         history = row.get("conversation", [])
         if group not in contexts:
-            score = _vote(failures, context, query, documents, history)
+            score = ask(context, group, query, documents, history)
             contexts[group] = score
             label = row["answerable"]
+            agree(context, None if score is None else bool(score), label)
             name = "sufficient_context_rejected" if label else "insufficient_context_accepted"
             record_judgment(name, group, None if score is None else bool(score) != label)
         abstained = row.get("abstained")
@@ -191,13 +228,15 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
             outcomes[name].add(group, abstained)
             pair = (query, row["answer"], tuple((turn["role"], turn["content"]) for turn in history))
             if pair not in refusal_scores:
-                refusal_scores[pair] = _vote(failures, refusal, query, row["answer"], history)
+                refusal_scores[pair] = ask(refusal, row["request_id"], query, row["answer"], history)
             score = refusal_scores[pair]
+            agree(refusal, None if score is None else bool(score), abstained)
             name = "refusal_judged_answer_attempt" if abstained else "answer_attempt_judged_refusal"
             record_judgment(name, group, None if score is None else bool(score) != abstained, row["request_id"])
         correct = row.get("answer_correct")
         if correct is not None:
-            score = _vote(failures, grounding, documents, row["answer"])
+            score = ask(grounding, row["request_id"], documents, row["answer"])
+            agree(grounding, None if score is None else score == 1, correct)
             name = "correct_answer_grounding_rejected" if correct else "wrong_answer_grounding_accepted"
             record_judgment(name, group, None if score is None else (score == 1) != correct, row["request_id"])
             context_score = contexts[group]
@@ -217,6 +256,11 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
                                                 "prompt_version": metric.prompt_version}
                         for metric in (context, refusal, grounding)},
             "unmeasured_judgments": {name: dict(counts) for name, counts in failures.items()},
+            # Chance-corrected agreement of the first judgment with the independent labels.
+            "label_agreement": {name: cohen_kappa(*pairs) for name, pairs in label_pairs.items()},
+            **({"repeatability": {"repeats": repeat, **{name: repeat_agreement(units)
+                                                        for name, units in repeats.items()}}}
+               if repeat > 1 else {}),
             "outcomes": {key: value.report(group_intervals=group_intervals) for key, value in outcomes.items()},
             "paired_policies": {policy: {key: value.report(group_intervals=group_intervals) for key, value in labels.items()}
                                 for policy, labels in policies.items()}}
@@ -268,7 +312,7 @@ class LoopbackJudge:
     requests reuse it.
     """
 
-    def __init__(self, endpoint, model, *, max_tokens=384, rediscover=False):
+    def __init__(self, endpoint, model, *, max_tokens=384, rediscover=False, temperature=0, seed=0):
         """Prepare the connection. No request is sent.
 
         Args:
@@ -276,6 +320,8 @@ class LoopbackJudge:
             model: Model name to request.
             max_tokens: Output limit per request.
             rediscover: Whether to ignore the form of structured output that worked earlier.
+            temperature: Sampling temperature sent with each request.
+            seed: Sampling seed sent with each request.
 
         Raises:
             ValueError: If the address is not a plain loopback URL.
@@ -283,6 +329,8 @@ class LoopbackJudge:
         endpoint = normalize_endpoint(endpoint)
         validate_loopback_endpoint(endpoint)
         self.max_tokens = max_tokens
+        self.temperature = temperature
+        self.seed = seed
         self.url = endpoint.rstrip("/") + "/chat/completions"
         self.model = model
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=120)
@@ -348,7 +396,7 @@ class LoopbackJudge:
 
     def _request(self, prompt, query, **options):
         response = self.client.post(self.url, json={
-            "model": self.model, "temperature": 0, "seed": 0, "max_tokens": self.max_tokens,
+            "model": self.model, "temperature": self.temperature, "seed": self.seed, "max_tokens": self.max_tokens,
             "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": query}], **options,
         })
         return chat_answer(response, (prompt, query))
@@ -375,6 +423,13 @@ def configure_parser(parser):
                         help="Include group and request IDs for judgments that disagree with labels or were unmeasured")
     parser.add_argument("--group-intervals", action="store_true",
                         help="Exact 95%% intervals for any event per completely measured, independently sampled group")
+    parser.add_argument("--repeat", type=int, default=1,
+                        help="Ask each question this many times (1-10), each with the next seed, and report how often "
+                             "the judge changed its answer")
+    parser.add_argument("--temperature", type=float, default=0.0,
+                        help="Sampling temperature of the judge (default: 0)")
+    parser.add_argument("--judgments", type=Path,
+                        help="Write every judgment as JSONL, to compare judges with 'ragang judge agreement'")
     parser.add_argument("--output", type=Path, help="Write the aggregate JSON report to this path")
     parser.set_defaults(func=run)
 
@@ -423,6 +478,18 @@ def run(args):
             raise SystemExit(f"Cannot write the report to {args.output}. Choose a file in an existing, writable folder.")
     if not args.model.strip():
         raise SystemExit("Enter the judge model name with --model.")
+    repeat = getattr(args, "repeat", 1)
+    temperature = getattr(args, "temperature", 0.0)
+    judgments_path = getattr(args, "judgments", None)
+    if not 1 <= repeat <= 10:
+        raise SystemExit("--repeat must be from 1 to 10.")
+    if not (math.isfinite(temperature) and 0 <= temperature <= 2):
+        raise SystemExit("--temperature must be from 0 to 2.")
+    for path in filter(None, (judgments_path,)):
+        if path.exists() and (args.input.samefile(path) or (args.output is not None and path == args.output)):
+            raise SystemExit("The judgments file must differ from the input and the report.")
+        if path.is_dir() or not path.parent.is_dir() or not os.access(path.parent, os.W_OK):
+            raise SystemExit(f"Cannot write the judgments to {path}. Choose a file in an existing, writable folder.")
     rows = _read_rows(args.input)
     try:
         _validate(rows)
@@ -432,14 +499,20 @@ def run(args):
     if unknown:
         print(f"Ignoring unknown field(s): {', '.join(unknown)}. Known fields: {', '.join(sorted(LABEL_FIELDS))}.",
               file=sys.stderr)
-    with LoopbackJudge(args.endpoint, args.model) as judge:
+    judgments = []
+    with LoopbackJudge(args.endpoint, args.model, temperature=temperature) as judge:
         try:
             report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
-                               group_intervals=getattr(args, "group_intervals", False))
+                               group_intervals=getattr(args, "group_intervals", False), repeat=repeat,
+                               judgments=judgments)
         except JudgeUnavailable as exc:
             raise SystemExit(f"Calibration stopped, and no report was written. {exc}") from None
     report["model"] = args.model
-    report["decoding"] = {"temperature": 0, "seed": 0, "max_tokens": 384}
+    report["decoding"] = {"temperature": temperature, "seed": 0 if repeat == 1 else [0, repeat - 1], "max_tokens": 384}
+    if judgments_path is not None:
+        with judgments_path.open("w", encoding="utf-8") as stream:
+            for row in judgments:
+                stream.write(json.dumps({"model": args.model, **row}, ensure_ascii=False) + "\n")
     encoded = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output is None:
         print(encoded, end="")

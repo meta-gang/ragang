@@ -37,6 +37,7 @@ ragang show -F sample_rag
 | 찾은 문서만으로 답할 수 있는지 | Context Sufficiency | 필요 없음 |
 | 답변의 주장을 문서가 뒷받침하는지 | 주장별 Faithfulness, Answer Context Similarity | 필요 없음 |
 | 답변이 질문과 관련 있는지, 답변을 피했는지 | 답변 관련성, Answer Abstention | 필요 없음 |
+| 답변의 `[1]` 인용이 그 문장을 실제로 뒷받침하는지 | Citation Support Precision/Recall | 필요 없음 |
 | 질문의 세부 항목을 빠짐없이 다뤘는지 | Subquestion Coverage | 질문별 확인 항목 |
 | 관련 문서를 위쪽에 찾았는지 | Recall@k, RR@k, nDCG@k | 질문별 관련 문서 |
 | 금액·기간 같은 수치가 단위까지 맞는지 | Exact Quantity Check | 기대하는 값 |
@@ -86,6 +87,8 @@ ragang judge check --model my-local-model --endpoint http://127.0.0.1:11434/v1
 ```
 
 **판정 점수는 판정 모델만큼만 믿을 수 있습니다.** 같은 질문과 답변도 모델에 따라 다르게 판정합니다. 파라미터가 수십억 개인 작은 로컬 모델은 근거가 있는 답을 틀렸다고 하거나 틀린 답을 통과시키기 쉽습니다. 사람이 정답을 붙인 질문으로 `ragang calibrate`를 실행해 판정 모델이 얼마나 자주 틀리는지 확인한 뒤 점수를 사용하세요. [판정 모델 고르고 검증하기](https://github.com/meta-gang/ragang/blob/main/docs/evaluation/judge-models.md)
+
+`ragang calibrate --repeat 5`는 같은 판정을 반복해 판정이 흔들리는 비율과 사람 라벨과의 Cohen κ를 보여 줍니다. 여러 판정 모델은 `ragang judge agreement`로 비교하고, 전체 요청 중 무작위로 고른 일부에 사람이 점수를 매겼다면 `ragang judge correct`로 판정 평균을 사람 기준으로 보정한 값과 구간을 얻습니다. [판정 반복·일치도·보정](https://github.com/meta-gang/ragang/blob/main/docs/evaluation/judge-models.md#판정이-얼마나-흔들리는지-판정-모델끼리-얼마나-맞는지)
 
 ### 주장별 판정 근거
 
