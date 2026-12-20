@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ragang.conversation import CONVERSATION_VERSION, validate_conversation
+from ragang.judge_language import LANGUAGES
 from ragang.judge_reliability import cohen_kappa, repeat_agreement
 from ragang.judge_availability import (
     FORMAT_UNSUPPORTED, MAX_CONSECUTIVE_OUTAGES, REQUEST_REJECTED, TRANSIENT, JudgeRequestError, JudgeUnavailable,
@@ -131,7 +132,7 @@ def _vote(failures, metric, *inputs):
 
 
 def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="default", group_intervals=False,
-              repeat=1, judgments=None):
+              repeat=1, judgments=None, reason_language=None):
     """Measure label-conditional outcomes, optionally identifying cases to review.
 
     The caller controls the adapter and model. One group denotes the same question and
@@ -147,6 +148,7 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
         repeat: How many times to ask the judge each question. Outcomes use the first answer; the
             others measure how often the judge changes its answer. An adapter with a ``seed``
             attribute gets a different seed for each repeat.
+        reason_language: Language code in which judges write their reasons, such as ``ko``.
         judgments: List that receives one ``{"metric", "item", "repeat", "score"}`` row per
             judgment, so that other judges can be compared on the same items.
 
@@ -161,9 +163,10 @@ def calibrate(rows, llm_adapter, *, include_case_ids=False, grounding_rubric="de
     _validate(rows)
     if type(repeat) is not int or not 1 <= repeat <= 10:
         raise ValueError("repeat must be an integer from 1 to 10")
-    context = ContextSufficiencyMetric([], llm_adapter=llm_adapter)
-    refusal = AnswerAbstentionMetric([], llm_adapter=llm_adapter)
-    grounding = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=llm_adapter, grounding_rubric=grounding_rubric)
+    context = ContextSufficiencyMetric([], llm_adapter=llm_adapter, reason_language=reason_language)
+    refusal = AnswerAbstentionMetric([], llm_adapter=llm_adapter, reason_language=reason_language)
+    grounding = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=llm_adapter, grounding_rubric=grounding_rubric,
+                                                  reason_language=reason_language)
     outcomes = {name: _Outcome() for name in (
         "insufficient_context_accepted", "sufficient_context_rejected",
         "wrong_answer_grounding_accepted", "correct_answer_grounding_rejected",
@@ -428,6 +431,8 @@ def configure_parser(parser):
                              "the judge changed its answer")
     parser.add_argument("--temperature", type=float, default=0.0,
                         help="Sampling temperature of the judge (default: 0)")
+    parser.add_argument("--reason-language", choices=tuple(LANGUAGES),
+                        help="Language in which the judge writes its reasons, such as ko")
     parser.add_argument("--judgments", type=Path,
                         help="Write every judgment as JSONL, to compare judges with 'ragang judge agreement'")
     parser.add_argument("--output", type=Path, help="Write the aggregate JSON report to this path")
@@ -504,7 +509,7 @@ def run(args):
         try:
             report = calibrate(rows, judge, include_case_ids=args.case_ids, grounding_rubric=args.grounding_rubric,
                                group_intervals=getattr(args, "group_intervals", False), repeat=repeat,
-                               judgments=judgments)
+                               judgments=judgments, reason_language=getattr(args, "reason_language", None))
         except JudgeUnavailable as exc:
             raise SystemExit(f"Calibration stopped, and no report was written. {exc}") from None
     report["model"] = args.model

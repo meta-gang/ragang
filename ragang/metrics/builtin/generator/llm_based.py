@@ -4,6 +4,7 @@ from ragang.core.bases.abstracts.base_metric import BaseMetric
 from ragang.adapters.llm_adapter import BaseLLMAdapter
 from ragang.adapters.embedding_adapter import BaseEmbeddingAdapter
 from ragang.judge_availability import note_judge_problem
+from ragang import judge_language
 from ragang.metrics.builtin._validation import (
     judge_failure, judge_text, parse_judge_json, text_input_failure, valid_text,
 )
@@ -603,8 +604,10 @@ class A2RYNFaithfulnessMetricSingleCall(BaseBuiltinMetric):
     metric_version = "3"
     prompt_version = "single-call-groundedness-v3"
 
-    def __init__(self, param_src, llm_adapter=None, embedding_adapter=None, *, grounding_rubric="default"):
+    def __init__(self, param_src, llm_adapter=None, embedding_adapter=None, *, grounding_rubric="default",
+                 reason_language=None):
         super().__init__(param_src, llm_adapter, embedding_adapter)
+        self.reason_language = judge_language.validate(reason_language)
         if grounding_rubric == "ko-pilot-v1":
             self.prompt_version = "ko-grounding-trial-1+schema"
             self._prompt = KOREAN_PILOT
@@ -630,11 +633,16 @@ class A2RYNFaithfulnessMetricSingleCall(BaseBuiltinMetric):
         query = f"<Generated Answer>\n{gen[:max_gen_chars]}\n</Generated Answer>\n<Retrieved Documents>\n{documents}\n</Retrieved Documents>"
         try:
             schema = _claim_verdict_schema(scope["documents_evaluated"])
-            verdicts = _validated_verdicts(_judge_array(_request_judge(self.llm_adapter, self._prompt, query, schema)),
+            prompt = self._prompt + (judge_language.instruction(self.reason_language) if self.reason_language else "")
+            verdicts = _validated_verdicts(_judge_array(_request_judge(self.llm_adapter, prompt, query, schema)),
                                            scope["documents_evaluated"])
         except Exception as exc:
             return _judge_failure(metric_name, exc, scope, self.metric_version)
         scope["structured_output"] = getattr(self.llm_adapter, "structured_output", None)
+        if self.reason_language:
+            scope["reason_language"] = self.reason_language
+            scope["texts_in_other_language"] = judge_language.off_language(
+                [text for item in verdicts for text in (item["claim"], item.get("reason"))], self.reason_language)
         scope["claims_evaluated"] = len(verdicts)
         score = sum(item["grounded"] for item in verdicts) / len(verdicts)
         return Performance(score=score, unit="0 to 1", metric=metric_name,
