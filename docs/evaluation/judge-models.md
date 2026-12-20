@@ -56,6 +56,18 @@ ragang judge correct --scores judge_scores.jsonl --labels human_labels.jsonl
 - 사람 라벨이 모두 같거나 항목이 너무 적어 분산을 추정할 수 없으면 `interval`은 `null`입니다.
 - 구간은 정규근사라서 라벨이 적으면 점수 범위를 벗어날 수 있습니다. 이때는 라벨과 점수의 관측 범위로 자르고 `interval_clipped_to`에 그 범위를 적습니다. 라벨이 30개 미만이면 `warning`을 함께 출력합니다. 구간이 너무 좁을 수 있으니 라벨을 더 모으세요.
 
+## 판정 이유 언어 고정하기
+
+판정 모델은 학습에 가장 많이 쓰인 언어로 새어 나가곤 합니다. 한국어 자료로 시험했을 때 Qwen 모델이 판정 이유 일부를 중국어로 썼습니다. 판정 값에는 영향이 없지만, 결과를 검토하는 사람이 읽지 못할 수 있습니다. 어떤 언어로 새어 나가는지는 쓰는 모델에 따라 다르므로, 판정 모델이 이유를 쓸 언어를 지정하세요.
+
+```python
+from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
+
+grounding = A2RYNFaithfulnessMetricSingleCall(params, llm_adapter=judge, reason_language="ko")
+```
+
+`reason_language`는 근거 충족(`A2RYNFaithfulnessMetricSingleCall`), 문맥 충분성(`ContextSufficiencyMetric`), 답변 회피(`AnswerAbstentionMetric`)에서 쓸 수 있고, `ragang calibrate`에서는 `--reason-language ko`입니다. 지원하는 값은 `ko`, `en`, `zh`, `zh-TW`, `ja`, `es`, `fr`, `de`, `pt`, `ru`, `vi`, `id`입니다. 지정하면 프롬프트에 주장과 이유를 그 언어로만 쓰라는 문장이 붙고, 결과의 `scope.reason_language`와 다른 문자로 쓴 주장·이유 개수(`scope.texts_in_other_language`)가 함께 기록됩니다. 프롬프트가 바뀌므로 지정한 실행과 지정하지 않은 실행은 판정 조건이 다른 실행으로 비교합니다. 지시를 넣어도 작은 모델은 가끔 다른 언어를 섞으니 `texts_in_other_language`를 확인하세요.
+
 ## 연결 확인
 
 ```bash
