@@ -10,6 +10,7 @@ from unittest.mock import patch
 from ragang.calibration import calibrate
 from ragang.cli_script.entry import main as ragang_main
 from ragang.judge_reliability import cohen_kappa, krippendorff_alpha, ppi_mean, repeat_agreement
+from ragang.metrics.builtin.generator.llm_based import A2RYNFaithfulnessMetricSingleCall
 from ragang.metrics.builtin.generator.citation import CitationSupportMetric, split_cited_sentences
 from tests.fakes import SequenceLLMAdapter
 
@@ -78,11 +79,21 @@ class PredictionPoweredMeanTests(unittest.TestCase):
         f = [v if rng.random() < .7 else 1 - v for v in y]
         unlabeled = [float(rng.random() < .6) for _ in range(2000)]
         result = ppi_mean(y, f, unlabeled)
+        self.assertIsNone(result["warning"])
+        self.assertIsNone(result["interval_clipped_to"])
         self.assertAlmostEqual(result["estimate"], 0.80090, places=4)
         self.assertAlmostEqual(result["interval"][0], 0.74856, places=3)
         self.assertAlmostEqual(result["interval"][1], 0.85323, places=3)
         self.assertLess(result["interval"][1] - result["interval"][0],
                         result["human_only"]["interval"][1] - result["human_only"]["interval"][0])
+
+    def test_small_samples_stay_within_the_scale_and_warn(self):
+        result = ppi_mean([1, 0, 1, 1], [1, 0, 1, 0], [1, 0, 0, 1, 1])
+        self.assertEqual(result["interval_clipped_to"], [0.0, 1.0])
+        for interval in (result["interval"], result["human_only"]["interval"]):
+            self.assertGreaterEqual(interval[0], 0.0)
+            self.assertLessEqual(interval[1], 1.0)
+        self.assertIn("30", result["warning"])
 
     def test_rejects_unusable_samples(self):
         for args in (([1], [1], [1]), ([1, 0], [1], [1]), ([1, 0], [1, 0], []), ([1, True], [1, 0], [1]),
@@ -213,6 +224,35 @@ class CitationSupportTests(unittest.TestCase):
         metric = CitationSupportMetric([], llm_adapter=SequenceLLMAdapter([]))
         result = metric.evaluate("신청하세요 [5].", self.docs)
         self.assertEqual(result.score, 0.0)
+
+
+class StructuredGroundingTests(unittest.TestCase):
+    """Judges answered fabricated answers with [] and left them unmeasured (2026-12-20 qwen2.5 7B trial)."""
+
+    class Judge:
+        def __init__(self, text):
+            self.text, self.schemas = text, []
+
+        def request(self, prompt, query):
+            raise AssertionError("structured request expected")
+
+        def request_json(self, prompt, query, schema):
+            self.schemas.append(schema)
+            return {"text": self.text}
+
+    def test_structured_adapters_are_asked_for_at_least_one_verdict(self):
+        judge = self.Judge('[{"claim":"주차비는 2만 원","grounded":false}]')
+        result = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=judge).evaluate(["출장비 규정"], "주차비는 2만 원입니다.")
+        self.assertEqual(result.score, 0)
+        self.assertEqual(result.metric_version, "3")
+        self.assertEqual(judge.schemas[0]["minItems"], 1)
+        self.assertEqual(judge.schemas[0]["items"]["properties"]["source_document_indices"]["items"]["maximum"], 0)
+
+    def test_an_empty_verdict_list_is_still_unmeasured(self):
+        result = A2RYNFaithfulnessMetricSingleCall([], llm_adapter=self.Judge("[]")).evaluate(["문서"], "답변")
+        self.assertFalse(result.did_eval)
+        self.assertEqual(result.failure["type"], "invalid_judge_output")
+        self.assertEqual(result.metric_version, "3")
 
 
 if __name__ == "__main__":

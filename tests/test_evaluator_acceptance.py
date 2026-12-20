@@ -58,7 +58,7 @@ class JudgeAcceptanceTests(unittest.TestCase):
         self.assertTrue(result.scope["answer_truncated"])
         self.assertEqual(result.evidence[0]["claim_id"], "claim-1")
         self.assertFalse(result.evidence[0]["source_attribution_verified"])
-        self.assertEqual(result.metric_version, "2")
+        self.assertEqual(result.metric_version, "3")
 
     def test_complete_fenced_json_handles_brackets_in_claims(self):
         result = metric('```json\n[{"claim":"array [one] has a bracket","grounded":true}]\n```').evaluate(["doc"], "answer")

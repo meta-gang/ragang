@@ -160,7 +160,8 @@ def ppi_mean(human_labels, judge_on_labeled, judge_on_unlabeled, *, confidence=0
     Returns:
         The corrected mean and interval, the human-only mean and interval for comparison, the
         uncorrected judge mean, the weight, and the counts. ``interval`` is ``None`` when the
-        variance cannot be estimated.
+        variance cannot be estimated. Intervals are cut to the observed range of labels and
+        scores (``interval_clipped_to``), and ``warning`` is set below 30 labeled items.
 
     Raises:
         ValueError: If fewer than two items are labeled, no item is unlabeled, the labeled lists
@@ -187,12 +188,26 @@ def ppi_mean(human_labels, judge_on_labeled, judge_on_unlabeled, *, confidence=0
     variance = (weight ** 2) * (_variance(unlabeled) if big_n > 1 else 0.0) / big_n + _variance(residuals) / n
     classical_variance = _variance(y) / n
 
-    def interval(center, var):
-        return None if var <= 0 else [center - z * math.sqrt(var), center + z * math.sqrt(var)]
+    # A mean cannot leave the range of the scale, but a normal approximation on few labels can.
+    low, high = min(y + f + unlabeled), max(y + f + unlabeled)
+    clipped = []
 
+    def interval(center, var):
+        if var <= 0:
+            return None
+        bounds = [center - z * math.sqrt(var), center + z * math.sqrt(var)]
+        if bounds[0] < low or bounds[1] > high:
+            clipped.append(True)
+        return [max(low, bounds[0]), min(high, bounds[1])]
+
+    corrected = interval(estimate, variance)
+    human = interval(_mean(y), classical_variance)
     return {
-        "estimate": estimate, "interval": interval(estimate, variance), "confidence": confidence,
-        "human_only": {"estimate": _mean(y), "interval": interval(_mean(y), classical_variance)},
+        "estimate": estimate, "interval": corrected, "confidence": confidence,
+        "human_only": {"estimate": _mean(y), "interval": human},
+        "interval_clipped_to": [low, high] if clipped else None,
+        "warning": (f"Only {n} labeled items: the normal-approximation interval can be too narrow. "
+                    "Label at least 30 items.") if n < 30 else None,
         "judge_only_estimate": _mean(f + unlabeled), "judge_bias_on_labeled": _mean(f) - _mean(y),
         "judge_weight": weight, "labeled": n, "unlabeled": big_n,
         # How many human labels alone would give the same interval width.

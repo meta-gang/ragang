@@ -7,7 +7,8 @@ array of objects with a non-empty string "claim" and a boolean "grounded".
 An unsupported or contradicted claim is false. Do not omit unsupported claims.
 You may also include a string "reason" and "source_document_indices", a list of
 zero-based indices into the supplied retrieved documents. These are judge
-attributions, not verified source citations. Do not invent document indices."""
+attributions, not verified source citations. Do not invent document indices.
+Write each claim and reason in the language of the generated answer."""
 
 # Fixed before evaluation on the 15 held-out Korean company questions.
 KOREAN_PILOT = """당신은 한국어 답변의 문서 근거를 판정한다.
