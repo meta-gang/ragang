@@ -150,9 +150,11 @@ PDF 문서에서 평가용 질문을 만들어 `datas/queries/generated/`에 저
 ragang query-gen -D datas/docs -Q generated.json
 ```
 
-### 한국어·영어 화면
+### 화면 언어
 
-왼쪽 메뉴의 **언어**에서 한국어와 영어를 바꿉니다. 질문, 답변, 문서는 원래 언어로 표시됩니다.
+왼쪽 메뉴의 **언어**에서 화면 언어를 고릅니다. 🇰🇷 한국어, 🇺🇸 English, 🇨🇳 简体中文, 🇹🇼 繁體中文, 🇯🇵 日本語, 🇪🇸 Español, 🇫🇷 Français, 🇩🇪 Deutsch, 🇧🇷 Português, 🇷🇺 Русский, 🇻🇳 Tiếng Việt, 🇮🇩 Bahasa Indonesia를 지원합니다. 처음 열면 브라우저 언어를 따르고, 지원하지 않는 언어는 영어로 표시합니다. 질문, 답변, 문서는 원래 언어로 표시됩니다. Windows의 일부 브라우저는 국기 이모지 대신 국가 코드 두 글자를 보여 줍니다.
+
+판정 모델이 쓰는 이유와 주장의 언어는 화면 언어와 별개입니다. 판정 모델이 다른 언어로 이유를 쓴다면 지표에 `reason_language="ko"`처럼 언어를 지정하세요. [판정 이유 언어 고정하기](docs/evaluation/judge-models.md#판정-이유-언어-고정하기)
 
 ![영어로 전환한 RAGANG 대시보드](https://raw.githubusercontent.com/meta-gang/ragang/main/docs/images/language-english.png)
 

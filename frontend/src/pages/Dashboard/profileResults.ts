@@ -3,7 +3,8 @@ import { isEvaluatedMetric, measurementStatus } from './analysis';
 
 export const stages = ['retriever', 'generator', 'end_to_end'] as const;
 export type Stage = (typeof stages)[number];
-export type Copy = { en: string; ko: string };
+import type { Copy } from '../../i18n';
+export type { Copy };
 export type Criterion = { id: string; stage: Stage; label: Copy; critical: boolean };
 export type Profile = { id: string; name: Copy; criteria: Criterion[]; version?: string };
 export type Catalog = { version: string; profiles: Profile[] };

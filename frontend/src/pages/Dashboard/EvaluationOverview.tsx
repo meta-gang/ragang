@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { FileSearch, MessageSquareText, ListChecks } from 'lucide-react';
-import { t, useLanguage } from '../../i18n';
+import { type Copy, localized, t, useLanguage } from '../../i18n';
 import { metricIdentity, metricSamples } from './analysis';
 import { isExperimentalMetric, metricGuide } from './metricGuide';
 import { stageOf, stages, summarizeProfile, type Catalog, type StageCount } from './profileResults';
@@ -113,20 +113,17 @@ const Stack = styled.div`
   }
 `;
 
-const labels = {
+const labels: Record<string, { name: Copy; description: Copy }> = {
   retriever: {
-    en: 'Retriever',
-    ko: '검색',
+    name: { en: 'Retriever', ko: '검색' },
     description: { en: 'Did we find the right sources?', ko: '필요한 자료를 찾았나요?' },
   },
   generator: {
-    en: 'Generator',
-    ko: '답변 생성',
+    name: { en: 'Generator', ko: '답변 생성' },
     description: { en: 'Did the answer use the sources well?', ko: '찾은 자료를 답변에 잘 사용했나요?' },
   },
   end_to_end: {
-    en: 'End-to-end',
-    ko: '전체 결과',
+    name: { en: 'End-to-end', ko: '전체 결과' },
     description: { en: 'Did the result meet the task requirements?', ko: '최종 결과가 업무 기준을 충족했나요?' },
   },
 };
@@ -225,7 +222,7 @@ export function EvaluationOverview({
             <option value="">{t('공통 지표')}</option>
             {catalog?.profiles.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name[lang]}
+                {localized(p.name)}
               </option>
             ))}
           </select>
@@ -283,9 +280,9 @@ export function EvaluationOverview({
             <Card key={stage}>
               <h3>
                 <Icon size={17} aria-hidden="true" />
-                {labels[stage][lang]}
+                {localized(labels[stage].name)}
               </h3>
-              <p>{labels[stage].description[lang]}</p>
+              <p>{localized(labels[stage].description)}</p>
               <Score>{checked && data ? `${number.format((100 * data.pass) / checked)}%` : t('통과율 없음')}</Score>
               {data && (
                 <>
@@ -303,7 +300,7 @@ export function EvaluationOverview({
                     <ul>
                       {criteria.map((c) => (
                         <li key={c.id}>
-                          <strong>{c.label[lang]}</strong>
+                          <strong>{localized(c.label)}</strong>
                           {c.critical && <span> ({t('필수')})</span>}
                           {result && <p>{counts(result.criteria[c.id])}</p>}
                         </li>
@@ -324,14 +321,14 @@ export function EvaluationOverview({
                         return (
                           <li key={JSON.stringify([module, identity])}>
                             <button type="button" onClick={() => selectModule(module)}>
-                              {info?.name[lang] ?? metric.name}
+                              {info ? localized(info.name) : metric.name}
                             </button>
                             <p>
                               {samples.length && Number.isFinite(score)
                                 ? t('{0} {1} ({2}문항)', number.format(score), metric.unit, samples.length)
                                 : t('점수가 있는 질문 없음')}
                             </p>
-                            {info && <p>{info.summary[lang]}</p>}
+                            {info && <p>{localized(info.summary)}</p>}
                             {info?.direction && (
                               <p>
                                 {info.direction === 'higher'
